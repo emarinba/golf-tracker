@@ -15,11 +15,14 @@ export class AuthService {
   private readonly _session = signal<Session | null>(null);
   private readonly _profile = signal<Profile | null>(null);
   private readonly _ready = signal(false);
+  private readonly _profileError = signal<string | null>(null);
 
   readonly session = this._session.asReadonly();
   readonly profile = this._profile.asReadonly();
   /** true cuando ya se conoce la sesión y (si la hay) el perfil. */
   readonly ready = this._ready.asReadonly();
+  /** Motivo por el que no se pudo cargar el perfil (RLS, fila inexistente, red…). */
+  readonly profileError = this._profileError.asReadonly();
   readonly user = computed(() => this._session()?.user ?? null);
   readonly email = computed(() => this.user()?.email ?? null);
   readonly isAdmin = computed(() => this._profile()?.is_admin === true);
@@ -53,16 +56,41 @@ export class AuthService {
     await this.profileLoad;
   }
 
+  /** Fuerza una nueva consulta del perfil (p. ej. botón «Reintentar»). */
+  reloadProfile(): Promise<void> {
+    this.profileUserId = null;
+    this.profileLoad = this.loadProfile(this._session()?.user.id ?? null);
+    return this.profileLoad;
+  }
+
   private async loadProfile(uid: string | null): Promise<void> {
     if (uid === this.profileUserId) return;
     this.profileUserId = uid;
+    this._profileError.set(null);
     if (!uid) {
       this._profile.set(null);
       return;
     }
-    const { data, error } = await this.supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
-    if (this.profileUserId !== uid) return; // cambió el usuario mientras cargaba
-    this._profile.set(error ? null : (data as Profile | null));
+    try {
+      const { data, error } = await this.supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
+      if (this.profileUserId !== uid) return; // cambió el usuario mientras cargaba
+      if (error) {
+        this.fail(uid, `${error.code ? error.code + ': ' : ''}${error.message}`);
+      } else if (!data) {
+        this.fail(uid, `no hay ninguna fila en profiles con id = ${uid} (o RLS no permite leerla).`);
+      } else {
+        this._profile.set(data as Profile);
+      }
+    } catch (e) {
+      if (this.profileUserId === uid) this.fail(uid, e instanceof Error ? e.message : 'error de red');
+    }
+  }
+
+  private fail(uid: string, reason: string): void {
+    console.error('[AuthService] No se pudo cargar el perfil:', reason);
+    this._profile.set(null);
+    this._profileError.set(`No se pudo cargar tu perfil: ${reason}`);
+    this.profileUserId = null; // permite reintentar en el siguiente evento
   }
 
   async signIn(email: string, password: string): Promise<string | null> {

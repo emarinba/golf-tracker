@@ -8,6 +8,9 @@
     <button type="button" class="btn" (click)="signOut()">Cerrar sesión</button>
   </div>
   @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+  @if (auth.profileError(); as pe) {
+    <p class="diag" role="status">{{ pe }} <button type="button" class="link" (click)="auth.reloadProfile()">Reintentar</button></p>
+  }
 } @else {
   <div class="tabs" role="tablist">
     <button type="button" role="tab" [class.on]="mode() === 'login'" (click)="setMode('login')">Entrar</button>
