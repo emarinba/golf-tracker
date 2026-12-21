@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
@@ -14,13 +14,13 @@ export class App {
   private readonly router = inject(Router);
 
   readonly appName = APP_NAME;
-  readonly links = [
+  readonly links = computed(() => [
     { path: '/home', label: 'Inicio' },
     { path: '/courses', label: 'Campos' },
     { path: '/round', label: 'Ronda' },
     { path: '/auth', label: 'Cuenta' },
-    { path: '/admin', label: 'Admin' },
-  ];
+    ...(this.auth.isAdmin() ? [{ path: '/admin', label: 'Admin' }] : []),
+  ]);
 
   async signOut(): Promise<void> {
     await this.auth.signOut();

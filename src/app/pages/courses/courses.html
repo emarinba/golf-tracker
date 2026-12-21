@@ -1,2 +1,72 @@
-<h1>Campos</h1>
-<p class="card">Listado de campos de golf (placeholder).</p>
+@if (selected(); as c) {
+  <button type="button" class="back" (click)="close()">← Campos</button>
+  <h1>{{ c.name }}</h1>
+  <p class="sub">{{ place(c) }}{{ place(c) ? ' · ' : '' }}{{ c.holes_count }} hoyos · Par {{ c.par_total ?? parSum() }}</p>
+
+  @if (ratings(c).length) {
+    <ul class="chips">
+      @for (r of ratings(c); track r.tee) {
+        <li><span class="dot" [class]="'dot ' + r.tee"></span>{{ teeLabel[r.tee] }}: CR {{ r.cr }} / Slope {{ r.slope }}</li>
+      }
+    </ul>
+  }
+
+  @if (holesLoading()) {
+    <p>Cargando hoyos…</p>
+  } @else if (holesError()) {
+    <p class="msg error" role="alert">{{ holesError() }}</p>
+  } @else if (holes().length === 0) {
+    <p class="card">Este campo aún no tiene hoyos cargados.</p>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Hoyo</th><th>Par</th><th>Hcp</th>
+            @for (t of tees; track t) { <th><span class="dot" [class]="'dot ' + t"></span><span class="sr">{{ teeLabel[t] }}</span></th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (h of holes(); track h.id) {
+            <tr>
+              <th scope="row">{{ h.hole_number }}</th><td>{{ h.par }}</td><td>{{ h.handicap_index }}</td>
+              @for (t of tees; track t) { <td>{{ distance(h, t) ?? '–' }}</td> }
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr><th>Total</th><td>{{ parSum() }}</td><td></td><td [attr.colspan]="tees.length"></td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="hint">Distancias en metros.</p>
+  }
+} @else {
+  <h1>Campos</h1>
+  @if (loading()) {
+    <p>Cargando campos…</p>
+  } @else if (error()) {
+    <p class="msg error" role="alert">{{ error() }}</p>
+  } @else if (courses().length === 0) {
+    <p class="card">Todavía no hay campos publicados.</p>
+  } @else {
+    <ul class="list">
+      @for (c of courses(); track c.id) {
+        <li>
+          <button type="button" class="course" (click)="open(c)">
+            <strong>{{ c.name }}</strong>
+            <span class="sub">{{ place(c) }}</span>
+            <span class="meta">{{ c.holes_count }} hoyos · Par {{ c.par_total ?? '–' }}</span>
+            @if (ratings(c).length) {
+              <span class="chips">
+                @for (r of ratings(c); track r.tee) {
+                  <span class="chip"><span class="dot" [class]="'dot ' + r.tee"></span>{{ r.cr }}/{{ r.slope }}</span>
+                }
+              </span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  }
+}

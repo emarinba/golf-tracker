@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -12,14 +12,22 @@ import { AuthService } from '../../core/services/auth.service';
 export class Auth {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly redirect = this.safeRedirect(this.route.snapshot.queryParamMap.get('redirect'));
 
   readonly mode = signal<'login' | 'register'>('login');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly info = signal<string | null>(null);
+  readonly info = signal<string | null>(
+    this.route.snapshot.queryParamMap.get('reason') === 'login' ? 'Inicia sesión para acceder a esa sección.' : null,
+  );
 
   email = '';
   password = '';
+
+  private safeRedirect(url: string | null): string {
+    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/home';
+  }
 
   setMode(mode: 'login' | 'register'): void {
     this.mode.set(mode);
@@ -37,12 +45,12 @@ export class Auth {
       if (this.mode() === 'login') {
         const err = await this.auth.signIn(email, this.password);
         if (err) this.error.set(err);
-        else await this.router.navigateByUrl('/home');
+        else await this.router.navigateByUrl(this.redirect);
       } else {
         const res = await this.auth.signUp(email, this.password);
         if (res.error) this.error.set(res.error);
         else if (res.needsConfirmation) this.info.set('Cuenta creada. Revisa tu email para confirmarla y luego entra.');
-        else await this.router.navigateByUrl('/home');
+        else await this.router.navigateByUrl(this.redirect);
       }
     } catch {
       this.error.set('No se pudo conectar con el servidor. Inténtalo de nuevo.');

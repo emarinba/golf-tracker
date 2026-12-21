@@ -1,7 +1,314 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Course, CourseInput, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
+import { CoursesService } from '../../core/services/courses.service';
+
+type TeeNumbers = Record<TeeColor, number | null>;
+
+interface HoleDraft {
+  id?: string;
+  hole_number: number;
+  par: number | null;
+  handicap_index: number | null;
+  distances: TeeNumbers;
+  tee_lat: number | null;
+  tee_lng: number | null;
+  green_lat: number | null;
+  green_lng: number | null;
+  plan_image_url: string;
+}
+
+interface Draft {
+  id: string | null;
+  name: string;
+  city: string;
+  province: string;
+  country: string;
+  holes_count: 9 | 18;
+  is_published: boolean;
+  cr: TeeNumbers;
+  slope: TeeNumbers;
+  holes: HoleDraft[];
+}
+
+const emptyTees = (): TeeNumbers => ({ white: null, yellow: null, blue: null, red: null });
 
 @Component({
   selector: 'app-admin',
+  imports: [FormsModule],
   templateUrl: './admin.html',
+  styleUrl: './admin.scss',
 })
-export class Admin {}
+export class Admin implements OnInit {
+  private readonly svc = inject(CoursesService);
+
+  readonly tees = TEES;
+  readonly teeLabel = TEE_LABEL;
+
+  readonly courses = signal<Course[]>([]);
+  readonly loading = signal(true);
+  readonly busyId = signal<string | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
+
+  readonly draft = signal<Draft | null>(null);
+  readonly saving = signal(false);
+  readonly formError = signal<string | null>(null);
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.courses.set(await this.svc.listAll());
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  place(c: Course): string {
+    return [c.city, c.province].filter(Boolean).join(', ');
+  }
+
+  // ---------- Lista ----------
+
+  newCourse(): void {
+    this.reset();
+    this.draft.set({
+      id: null,
+      name: '',
+      city: '',
+      province: '',
+      country: 'España',
+      holes_count: 18,
+      is_published: false,
+      cr: emptyTees(),
+      slope: emptyTees(),
+      holes: this.generateHoles(18),
+    });
+  }
+
+  async edit(c: Course): Promise<void> {
+    this.reset();
+    this.busyId.set(c.id);
+    try {
+      const holes = await this.svc.getHoles(c.id);
+      const pick = (key: 'cr' | 'slope'): TeeNumbers => ({
+        white: c[`${key}_white` as const],
+        yellow: c[`${key}_yellow` as const],
+        blue: c[`${key}_blue` as const],
+        red: c[`${key}_red` as const],
+      });
+      this.draft.set({
+        id: c.id,
+        name: c.name,
+        city: c.city ?? '',
+        province: c.province ?? '',
+        country: c.country ?? '',
+        holes_count: c.holes_count,
+        is_published: c.is_published,
+        cr: pick('cr'),
+        slope: pick('slope'),
+        holes: holes.length
+          ? holes.map((h) => ({
+              id: h.id,
+              hole_number: h.hole_number,
+              par: h.par,
+              handicap_index: h.handicap_index,
+              distances: {
+                white: h.distance_white,
+                yellow: h.distance_yellow,
+                blue: h.distance_blue,
+                red: h.distance_red,
+              },
+              tee_lat: h.tee_lat,
+              tee_lng: h.tee_lng,
+              green_lat: h.green_lat,
+              green_lng: h.green_lng,
+              plan_image_url: h.plan_image_url ?? '',
+            }))
+          : this.generateHoles(c.holes_count),
+      });
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  async togglePublish(c: Course): Promise<void> {
+    this.reset();
+    this.busyId.set(c.id);
+    try {
+      await this.svc.setPublished(c.id, !c.is_published);
+      this.notice.set(c.is_published ? `«${c.name}» pasa a borrador.` : `«${c.name}» publicado.`);
+      await this.load();
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  async remove(c: Course): Promise<void> {
+    if (!confirm(`¿Borrar «${c.name}» y todos sus hoyos? Esta acción no se puede deshacer.`)) return;
+    this.reset();
+    this.busyId.set(c.id);
+    try {
+      await this.svc.deleteCourse(c.id);
+      this.notice.set(`«${c.name}» borrado.`);
+      await this.load();
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  // ---------- Editor ----------
+
+  cancel(): void {
+    this.draft.set(null);
+    this.formError.set(null);
+  }
+
+  /** Solo se puede cambiar 9/18 mientras ningún hoyo esté ya guardado. */
+  canChangeCount(d: Draft): boolean {
+    return d.holes.every((h) => !h.id);
+  }
+
+  setCount(d: Draft, count: 9 | 18): void {
+    d.holes_count = count;
+    if (d.holes.length > count) d.holes = d.holes.slice(0, count);
+    else if (d.holes.length < count) d.holes = [...d.holes, ...this.generateHoles(count).slice(d.holes.length)];
+  }
+
+  regenerate(d: Draft): void {
+    if (!this.canChangeCount(d)) return;
+    if (!confirm('Se descartarán los valores de los hoyos y se generarán de nuevo. ¿Continuar?')) return;
+    d.holes = this.generateHoles(d.holes_count);
+  }
+
+  parTotal(d: Draft): number {
+    return d.holes.reduce((a, h) => a + (h.par ?? 0), 0);
+  }
+
+  private generateHoles(count: 9 | 18): HoleDraft[] {
+    return Array.from({ length: count }, (_, i) => ({
+      hole_number: i + 1,
+      par: 4,
+      handicap_index: count === 9 ? 2 * i + 1 : i + 1,
+      distances: emptyTees(),
+      tee_lat: null,
+      tee_lng: null,
+      green_lat: null,
+      green_lng: null,
+      plan_image_url: '',
+    }));
+  }
+
+  private validate(d: Draft): string | null {
+    if (!d.name.trim()) return 'El nombre del campo es obligatorio.';
+    const seen = new Set<number>();
+    for (const h of d.holes) {
+      const n = h.hole_number;
+      if (h.par == null || !Number.isInteger(h.par) || h.par < 3 || h.par > 6) return `Hoyo ${n}: el par debe estar entre 3 y 6.`;
+      const hcp = h.handicap_index;
+      if (hcp == null || !Number.isInteger(hcp) || hcp < 1 || hcp > 18) return `Hoyo ${n}: el hándicap debe estar entre 1 y 18.`;
+      if (seen.has(hcp)) return `Hoyo ${n}: el hándicap ${hcp} está repetido.`;
+      seen.add(hcp);
+      for (const t of TEES) {
+        const v = h.distances[t];
+        if (v != null && v < 0) return `Hoyo ${n}: la distancia (${TEE_LABEL[t]}) no puede ser negativa.`;
+      }
+      for (const [label, v, max] of [
+        ['lat. salida', h.tee_lat, 90],
+        ['lat. green', h.green_lat, 90],
+        ['long. salida', h.tee_lng, 180],
+        ['long. green', h.green_lng, 180],
+      ] as const) {
+        if (v != null && Math.abs(v) > max) return `Hoyo ${n}: ${label} fuera de rango.`;
+      }
+    }
+    for (const t of TEES) {
+      const { cr, slope } = { cr: d.cr[t], slope: d.slope[t] };
+      if (slope != null && (slope < 55 || slope > 155)) return `Slope ${TEE_LABEL[t]} debe estar entre 55 y 155.`;
+      if ((cr == null) !== (slope == null)) return `${TEE_LABEL[t]}: rellena CR y Slope juntos, o déjalos vacíos.`;
+    }
+    return null;
+  }
+
+  async save(): Promise<void> {
+    const d = this.draft();
+    if (!d || this.saving()) return;
+    const problem = this.validate(d);
+    if (problem) {
+      this.formError.set(problem);
+      return;
+    }
+    this.formError.set(null);
+    this.saving.set(true);
+    try {
+      const payload: CourseInput = {
+        name: d.name.trim(),
+        city: d.city.trim() || null,
+        province: d.province.trim() || null,
+        country: d.country.trim() || null,
+        holes_count: d.holes_count,
+        par_total: this.parTotal(d),
+        is_published: d.is_published,
+        cr_white: d.cr.white,
+        cr_yellow: d.cr.yellow,
+        cr_blue: d.cr.blue,
+        cr_red: d.cr.red,
+        slope_white: d.slope.white,
+        slope_yellow: d.slope.yellow,
+        slope_blue: d.slope.blue,
+        slope_red: d.slope.red,
+      };
+      let courseId = d.id;
+      if (courseId) {
+        await this.svc.updateCourse(courseId, payload);
+      } else {
+        courseId = (await this.svc.createCourse(payload)).id;
+        d.id = courseId; // si fallan los hoyos, un reintento no duplica el campo
+      }
+      const holes: HoleInput[] = d.holes.map((h) => ({
+        ...(h.id ? { id: h.id } : {}),
+        hole_number: h.hole_number,
+        par: h.par as number,
+        handicap_index: h.handicap_index as number,
+        distance_white: h.distances.white,
+        distance_yellow: h.distances.yellow,
+        distance_blue: h.distances.blue,
+        distance_red: h.distances.red,
+        tee_lat: h.tee_lat,
+        tee_lng: h.tee_lng,
+        green_lat: h.green_lat,
+        green_lng: h.green_lng,
+        plan_image_url: h.plan_image_url.trim() || null,
+      }));
+      await this.svc.saveHoles(courseId, holes);
+      this.draft.set(null);
+      this.notice.set(`«${payload.name}» guardado (par ${payload.par_total}).`);
+      await this.load();
+    } catch (e) {
+      this.formError.set(this.msg(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private reset(): void {
+    this.error.set(null);
+    this.notice.set(null);
+  }
+
+  private msg(e: unknown): string {
+    return e instanceof Error ? e.message : 'Error inesperado';
+  }
+}

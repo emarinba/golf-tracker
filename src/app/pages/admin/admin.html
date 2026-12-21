@@ -1,2 +1,114 @@
-<h1>Administración</h1>
-<p class="card">Panel de administración (placeholder).</p>
+@if (draft(); as d) {
+  <!-- ============ EDITOR ============ -->
+  <div class="head">
+    <h1>{{ d.id ? 'Editar campo' : 'Nuevo campo' }}</h1>
+  </div>
+
+  <section class="panel">
+    <h2>Datos generales</h2>
+    <div class="grid">
+      <label class="wide">Nombre <input type="text" [(ngModel)]="d.name" autocomplete="off" /></label>
+      <label>Ciudad <input type="text" [(ngModel)]="d.city" /></label>
+      <label>Provincia <input type="text" [(ngModel)]="d.province" /></label>
+      <label>País <input type="text" [(ngModel)]="d.country" /></label>
+      <label>
+        Hoyos
+        <select [ngModel]="d.holes_count" (ngModelChange)="setCount(d, +$event === 9 ? 9 : 18)" [disabled]="!canChangeCount(d)">
+          <option [ngValue]="9">9</option>
+          <option [ngValue]="18">18</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" [(ngModel)]="d.is_published" /> Publicado</label>
+    </div>
+
+    <h3>CR / Slope por barras</h3>
+    <div class="tees">
+      @for (t of tees; track t) {
+        <fieldset>
+          <legend><span class="dot" [class]="'dot ' + t"></span>{{ teeLabel[t] }}</legend>
+          <label>CR <input type="number" step="0.1" inputmode="decimal" [(ngModel)]="d.cr[t]" /></label>
+          <label>Slope <input type="number" step="1" inputmode="numeric" [(ngModel)]="d.slope[t]" /></label>
+        </fieldset>
+      }
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h2>Hoyos <span class="par">Par total: {{ parTotal(d) }}</span></h2>
+      @if (canChangeCount(d)) {
+        <button type="button" class="btn ghost" (click)="regenerate(d)">Regenerar hoyos</button>
+      }
+    </div>
+    <p class="hint">Par 3–6, hándicap 1–18 sin repetir. Distancias en metros; GPS y plano son opcionales.</p>
+
+    <div class="holes">
+      @for (h of d.holes; track h.hole_number) {
+        <article class="hole">
+          <header><span class="num">{{ h.hole_number }}</span></header>
+          <div class="fields">
+            <label>Par <input type="number" min="3" max="6" inputmode="numeric" [(ngModel)]="h.par" /></label>
+            <label>Hcp <input type="number" min="1" max="18" inputmode="numeric" [(ngModel)]="h.handicap_index" /></label>
+            @for (t of tees; track t) {
+              <label>
+                <span><span class="dot" [class]="'dot ' + t"></span>{{ teeLabel[t] }}</span>
+                <input type="number" min="0" inputmode="numeric" [(ngModel)]="h.distances[t]" />
+              </label>
+            }
+          </div>
+          <details>
+            <summary>GPS y plano</summary>
+            <div class="fields gps">
+              <label>Salida lat <input type="number" step="any" inputmode="decimal" [(ngModel)]="h.tee_lat" /></label>
+              <label>Salida lng <input type="number" step="any" inputmode="decimal" [(ngModel)]="h.tee_lng" /></label>
+              <label>Green lat <input type="number" step="any" inputmode="decimal" [(ngModel)]="h.green_lat" /></label>
+              <label>Green lng <input type="number" step="any" inputmode="decimal" [(ngModel)]="h.green_lng" /></label>
+              <label class="wide">URL del plano <input type="url" [(ngModel)]="h.plan_image_url" /></label>
+            </div>
+          </details>
+        </article>
+      }
+    </div>
+  </section>
+
+  @if (formError()) { <p class="msg error" role="alert">{{ formError() }}</p> }
+
+  <div class="actions sticky">
+    <button type="button" class="btn ghost" (click)="cancel()" [disabled]="saving()">Cancelar</button>
+    <button type="button" class="btn" (click)="save()" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar campo' }}</button>
+  </div>
+} @else {
+  <!-- ============ LISTA ============ -->
+  <div class="row">
+    <h1>Administración</h1>
+    <button type="button" class="btn" (click)="newCourse()">+ Nuevo campo</button>
+  </div>
+
+  @if (notice()) { <p class="msg ok" role="status">{{ notice() }}</p> }
+  @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+
+  @if (loading()) {
+    <p>Cargando campos…</p>
+  } @else if (courses().length === 0) {
+    <p class="card">No hay campos todavía. Crea el primero con «Nuevo campo».</p>
+  } @else {
+    <ul class="list">
+      @for (c of courses(); track c.id) {
+        <li class="item" [class.busy]="busyId() === c.id">
+          <div class="info">
+            <strong>{{ c.name }}</strong>
+            <span class="status" [class.pub]="c.is_published">{{ c.is_published ? 'Publicado' : 'Borrador' }}</span>
+            <span class="sub">{{ place(c) }}{{ place(c) ? ' · ' : '' }}{{ c.holes_count }} hoyos · Par {{ c.par_total ?? '–' }}</span>
+          </div>
+          <div class="btns">
+            <button type="button" class="btn small" (click)="edit(c)" [disabled]="busyId() !== null">Editar</button>
+            <button type="button" class="btn small ghost" (click)="togglePublish(c)" [disabled]="busyId() !== null">
+              {{ c.is_published ? 'Despublicar' : 'Publicar' }}
+            </button>
+            <button type="button" class="btn small danger" (click)="remove(c)" [disabled]="busyId() !== null">Borrar</button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+}
