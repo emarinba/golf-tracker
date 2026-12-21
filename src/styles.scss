@@ -1,0 +1,27 @@
+:root {
+  --green-900: #14532d;
+  --green-700: #15803d;
+  --green-100: #dcfce7;
+  --ink: #0f172a;
+  --paper: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+h1 { margin: 0 0 0.5rem; font-size: 1.5rem; color: var(--green-900); }
+
+.card {
+  background: var(--green-100);
+  border-left: 4px solid var(--green-700);
+  border-radius: 0.5rem;
+  padding: 1rem;
+}

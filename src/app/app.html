@@ -1,0 +1,7 @@
+<header class="topbar">{{ appName }}</header>
+<main class="content"><router-outlet /></main>
+<nav class="tabbar" aria-label="Navegación principal">
+  @for (l of links; track l.path) {
+    <a [routerLink]="l.path" routerLinkActive="active">{{ l.label }}</a>
+  }
+</nav>
