@@ -72,14 +72,24 @@ export class AuthService {
       return;
     }
     try {
-      const { data, error } = await this.supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
-      if (this.profileUserId !== uid) return; // cambió el usuario mientras cargaba
-      if (error) {
-        this.fail(uid, `${error.code ? error.code + ': ' : ''}${error.message}`);
-      } else if (!data) {
+      // Un usuario recién creado (p. ej. con Google) puede tardar un instante en tener
+      // su fila en profiles (trigger): reintentamos unas veces antes de dar error.
+      const maxAttempts = 4;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const { data, error } = await this.supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
+        if (this.profileUserId !== uid) return; // cambió el usuario mientras cargaba
+        if (error) {
+          this.fail(uid, `${error.code ? error.code + ': ' : ''}${error.message}`);
+          return;
+        }
+        if (data) {
+          this._profile.set(data as Profile);
+          return;
+        }
+        if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, 700));
+      }
+      if (this.profileUserId === uid) {
         this.fail(uid, `no hay ninguna fila en profiles con id = ${uid} (o RLS no permite leerla).`);
-      } else {
-        this._profile.set(data as Profile);
       }
     } catch (e) {
       if (this.profileUserId === uid) this.fail(uid, e instanceof Error ? e.message : 'error de red');
@@ -102,6 +112,20 @@ export class AuthService {
   async signUp(email: string, password: string): Promise<{ error: string | null; needsConfirmation: boolean }> {
     const { data, error } = await this.supabase.auth.signUp({ email, password });
     return { error: error?.message ?? null, needsConfirmation: !error && !data.session };
+  }
+
+  /**
+   * Inicia sesión con Google (redirige al navegador). Devuelve un mensaje si falla.
+   * `redirectPath` es la ruta interna a la que volver (por defecto /round).
+   * La URL resultante debe estar en Supabase → Authentication → URL Configuration → Redirect URLs.
+   */
+  async signInWithGoogle(redirectPath = '/round'): Promise<string | null> {
+    const path = redirectPath.startsWith('/') && !redirectPath.startsWith('//') ? redirectPath : '/round';
+    const { error } = await this.supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + path },
+    });
+    return error?.message ?? null;
   }
 
   async signOut(): Promise<string | null> {

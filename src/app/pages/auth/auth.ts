@@ -17,6 +17,7 @@ export class Auth {
 
   readonly mode = signal<'login' | 'register'>(this.route.snapshot.queryParamMap.get('mode') === 'register' ? 'register' : 'login');
   readonly loading = signal(false);
+  readonly googleLoading = signal(false);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(
     this.route.snapshot.queryParamMap.get('reason') === 'login' ? 'Inicia sesión para acceder a esa sección.' : null,
@@ -56,6 +57,24 @@ export class Auth {
       this.error.set('No se pudo conectar con el servidor. Inténtalo de nuevo.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  async google(): Promise<void> {
+    if (this.googleLoading() || this.loading()) return;
+    this.error.set(null);
+    this.info.set(null);
+    this.googleLoading.set(true);
+    try {
+      const err = await this.auth.signInWithGoogle(this.redirect);
+      if (err) {
+        this.error.set(err);
+        this.googleLoading.set(false);
+      }
+      // sin error: el navegador está redirigiendo a Google
+    } catch {
+      this.error.set('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
+      this.googleLoading.set(false);
     }
   }
 
