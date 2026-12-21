@@ -1,7 +1,14 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
+
+interface NavItem {
+  path: string;
+  label: string;
+  /** Trazado SVG (viewBox 24, trazo). */
+  d: string;
+}
 
 @Component({
   selector: 'app-root',
@@ -14,16 +21,28 @@ export class App {
   private readonly router = inject(Router);
 
   readonly appName = APP_NAME;
-  readonly links = computed(() => [
-    { path: '/home', label: 'Inicio' },
-    { path: '/courses', label: 'Campos' },
-    { path: '/round', label: 'Ronda' },
-    { path: '/auth', label: 'Cuenta' },
-    ...(this.auth.isAdmin() ? [{ path: '/admin', label: 'Admin' }] : []),
+
+  readonly links = computed<NavItem[]>(() => [
+    { path: '/round', label: 'Partida', d: 'M8 21h8M12 21V3M12 3l7 3.5L12 10' },
+    { path: '/courses', label: 'Campos', d: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14' },
+    { path: '/auth', label: 'Perfil', d: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6' },
+    ...(this.auth.isAdmin()
+      ? [{ path: '/admin', label: 'Admin', d: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z' }]
+      : []),
   ]);
+
+  constructor() {
+    // Si la sesión se pierde (expiración, otra pestaña), fuera de las zonas internas.
+    effect(() => {
+      if (this.auth.ready() && !this.auth.user()) {
+        const url = this.router.url;
+        if (url !== '/' && !url.startsWith('/auth')) void this.router.navigateByUrl('/');
+      }
+    });
+  }
 
   async signOut(): Promise<void> {
     await this.auth.signOut();
-    await this.router.navigateByUrl('/home');
+    await this.router.navigateByUrl('/');
   }
 }

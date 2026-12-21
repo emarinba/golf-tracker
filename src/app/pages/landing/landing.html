@@ -1,0 +1,18 @@
+<section class="hero">
+  <span class="logo" aria-hidden="true">⛳</span>
+  <h1>{{ appName }}</h1>
+  <p class="lead">Tu tarjeta de golf, simple y siempre contigo.</p>
+  <div class="cta">
+    <a class="btn big light" routerLink="/auth" [queryParams]="{ mode: 'login' }">Iniciar sesión</a>
+    <a class="btn big outline" routerLink="/auth" [queryParams]="{ mode: 'register' }">Crear cuenta</a>
+  </div>
+</section>
+
+<section class="features">
+  @for (f of features; track f.title) {
+    <article class="card">
+      <h2>{{ f.title }}</h2>
+      <p>{{ f.text }}</p>
+    </article>
+  }
+</section>

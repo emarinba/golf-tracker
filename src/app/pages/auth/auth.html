@@ -1,4 +1,5 @@
-<h1>Cuenta</h1>
+@if (!auth.user()) { <a class="back" routerLink="/">← Inicio</a> }
+<h1>{{ auth.user() ? 'Perfil' : mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h1>
 
 @if (!auth.ready()) {
   <p>Cargando…</p>
@@ -12,7 +13,7 @@
     <p class="diag" role="status">{{ pe }} <button type="button" class="link" (click)="auth.reloadProfile()">Reintentar</button></p>
   }
 } @else {
-  <div class="tabs" role="tablist">
+  <div class="seg" role="tablist">
     <button type="button" role="tab" [class.on]="mode() === 'login'" (click)="setMode('login')">Entrar</button>
     <button type="button" role="tab" [class.on]="mode() === 'register'" (click)="setMode('register')">Registrarme</button>
   </div>

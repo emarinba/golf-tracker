@@ -1,0 +1,24 @@
+.hero {
+  text-align: center; color: #fff; border-radius: 28px; padding: 3rem 1.5rem 2.5rem;
+  background: radial-gradient(120% 120% at 20% 0%, #22c55e 0%, #166534 45%, #14532d 100%);
+  box-shadow: 0 20px 50px rgba(20, 83, 45, 0.25);
+  h1 { color: #fff; font-size: 2.75rem; letter-spacing: -0.03em; margin: 0.5rem 0 0.25rem; }
+}
+.logo { font-size: 2.5rem; }
+.lead { font-size: 1.125rem; opacity: 0.92; margin: 0 auto 2rem; max-width: 24rem; }
+.cta { display: flex; flex-direction: column; gap: 0.75rem; max-width: 20rem; margin: 0 auto; }
+.btn.light { background: #fff; color: var(--green-900); border-color: #fff; text-decoration: none; text-align: center; }
+.btn.outline { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.7); text-decoration: none; text-align: center; }
+
+.features { display: grid; gap: 1rem; margin-top: 1.5rem; grid-template-columns: 1fr; }
+.features h2 { margin: 0 0 0.25rem; font-size: 1.0625rem; color: var(--green-900); }
+.features p { margin: 0; color: var(--muted); }
+
+@media (min-width: 720px) {
+  .hero { padding: 4.5rem 2rem 3.5rem; h1 { font-size: 3.75rem; } }
+  .cta { flex-direction: row; max-width: none; justify-content: center; .btn { min-width: 12rem; } }
+  .features { grid-template-columns: repeat(3, 1fr); }
+}
+
+.btn.light:hover:not(:disabled) { background: #f0fdf4; }
+.btn.outline:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); box-shadow: none; }

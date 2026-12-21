@@ -1,12 +1,18 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
+import { authGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'home' },
-  { path: 'home', loadComponent: () => import('./pages/home/home').then((m) => m.Home) },
+  {
+    path: '',
+    pathMatch: 'full',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/landing/landing').then((m) => m.Landing),
+  },
   { path: 'auth', loadComponent: () => import('./pages/auth/auth').then((m) => m.Auth) },
-  { path: 'courses', loadComponent: () => import('./pages/courses/courses').then((m) => m.Courses) },
-  { path: 'round', loadComponent: () => import('./pages/round/round').then((m) => m.Round) },
-  { path: 'admin', canActivate: [adminGuard], loadComponent: () => import('./pages/admin/admin').then((m) => m.Admin) },
-  { path: '**', redirectTo: 'home' },
+  { path: 'home', canActivate: [authGuard], loadComponent: () => import('./pages/home/home').then((m) => m.Home) },
+  { path: 'courses', canActivate: [authGuard], loadComponent: () => import('./pages/courses/courses').then((m) => m.Courses) },
+  { path: 'round', canActivate: [authGuard], loadComponent: () => import('./pages/round/round').then((m) => m.Round) },
+  { path: 'admin', canActivate: [authGuard, adminGuard], loadComponent: () => import('./pages/admin/admin').then((m) => m.Admin) },
+  { path: '**', redirectTo: '' },
 ];

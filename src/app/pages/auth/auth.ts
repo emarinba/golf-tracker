@@ -1,11 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-auth',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './auth.html',
   styleUrl: './auth.scss',
 })
@@ -15,7 +15,7 @@ export class Auth {
   private readonly route = inject(ActivatedRoute);
   private readonly redirect = this.safeRedirect(this.route.snapshot.queryParamMap.get('redirect'));
 
-  readonly mode = signal<'login' | 'register'>('login');
+  readonly mode = signal<'login' | 'register'>(this.route.snapshot.queryParamMap.get('mode') === 'register' ? 'register' : 'login');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(
@@ -26,7 +26,7 @@ export class Auth {
   password = '';
 
   private safeRedirect(url: string | null): string {
-    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/home';
+    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/round';
   }
 
   setMode(mode: 'login' | 'register'): void {
