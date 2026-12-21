@@ -5,18 +5,17 @@ export type RoundStatus = 'in_progress' | 'completed';
 export interface RoundPlayer {
   id: string;
   round_id: string;
-  user_id: string | null;
+  tee_color: TeeColor;
   exact_handicap: number | null;
   playing_handicap: number | null;
 }
 
 export interface Round {
   id: string;
-  user_id: string;
+  created_by: string;
   course_id: string;
-  tee: TeeColor;
   /** Hoyos jugados: 9 o 18. */
-  holes_count: 9 | 18;
+  holes_played: 9 | 18;
   status: RoundStatus;
   created_at: string;
   /** Relaciones embebidas (según el select). */
@@ -27,6 +26,7 @@ export interface Round {
 export interface Score {
   id: string;
   round_player_id: string;
+  hole_id: string;
   hole_number: number;
   strokes: number | null;
   putts: number | null;
@@ -40,11 +40,11 @@ export interface NewRoundInput {
   userId: string;
   courseId: string;
   tee: TeeColor;
-  holesCount: 9 | 18;
+  holesPlayed: 9 | 18;
   exactHandicap: number;
   playingHandicap: number;
-  /** hole_number → golpes de ventaja iniciales. */
-  extraByHole: Map<number, number>;
+  /** Hoyos que se juegan, con los golpes de ventaja iniciales de cada uno. */
+  holes: { id: string; hole_number: number; extra: number }[];
 }
 
 export interface RoundDetail {

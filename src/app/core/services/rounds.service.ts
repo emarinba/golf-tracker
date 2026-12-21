@@ -17,8 +17,8 @@ export class RoundsService {
     return unwrap(
       await this.db
         .from('rounds')
-        .select('*, courses(id, name), round_players(id, round_id, user_id, exact_handicap, playing_handicap)')
-        .eq('user_id', userId)
+        .select('*, courses(id, name), round_players(id, round_id, tee_color, exact_handicap, playing_handicap)')
+        .eq('created_by', userId)
         .order('created_at', { ascending: false })
         .limit(limit),
     );
@@ -30,10 +30,9 @@ export class RoundsService {
       await this.db
         .from('rounds')
         .insert({
-          user_id: input.userId,
+          created_by: input.userId,
           course_id: input.courseId,
-          tee: input.tee,
-          holes_count: input.holesCount,
+          holes_played: input.holesPlayed,
           status: 'in_progress',
         })
         .select()
@@ -45,17 +44,18 @@ export class RoundsService {
           .from('round_players')
           .insert({
             round_id: round.id,
-            user_id: input.userId,
+            tee_color: input.tee,
             exact_handicap: input.exactHandicap,
             playing_handicap: input.playingHandicap,
           })
           .select()
           .single(),
       );
-      const rows = [...input.extraByHole.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([hole_number, extra]) => ({
+      const rows = [...input.holes]
+        .sort((a, b) => a.hole_number - b.hole_number)
+        .map(({ id, hole_number, extra }) => ({
           round_player_id: player.id,
+          hole_id: id,
           hole_number,
           strokes: null,
           putts: null,

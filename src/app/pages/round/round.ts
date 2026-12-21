@@ -187,10 +187,10 @@ export class Round implements OnInit, OnDestroy {
         userId: uid,
         courseId: c.id,
         tee: this.tee(),
-        holesCount: this.mode(),
+        holesPlayed: this.mode(),
         exactHandicap: hcp,
         playingHandicap: ph,
-        extraByHole: extra,
+        holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: extra.get(h.hole_number) ?? 0 })),
       });
       this.enterPlay({ ...detail.round, courses: c }, detail.player, played, detail.scores);
     } catch (e) {
@@ -243,7 +243,7 @@ export class Round implements OnInit, OnDestroy {
   // ================= Partida =================
 
   distance(h: Hole): number | null {
-    const t = this.round()?.tee;
+    const t = this.player()?.tee_color;
     return t ? h[`distance_${t}` as const] : null;
   }
 
@@ -359,6 +359,11 @@ export class Round implements OnInit, OnDestroy {
     } catch (e) {
       this.error.set(this.msg(e));
     }
+  }
+
+  teeOf(r: RoundModel): string {
+    const t = r.round_players?.[0]?.tee_color;
+    return t ? TEE_LABEL[t] : '';
   }
 
   courseName(r: RoundModel): string {
