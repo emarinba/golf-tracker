@@ -1,0 +1,54 @@
+import { Course, TeeColor } from './course';
+
+export type RoundStatus = 'in_progress' | 'completed';
+
+export interface RoundPlayer {
+  id: string;
+  round_id: string;
+  user_id: string | null;
+  exact_handicap: number | null;
+  playing_handicap: number | null;
+}
+
+export interface Round {
+  id: string;
+  user_id: string;
+  course_id: string;
+  tee: TeeColor;
+  /** Hoyos jugados: 9 o 18. */
+  holes_count: 9 | 18;
+  status: RoundStatus;
+  created_at: string;
+  /** Relaciones embebidas (según el select). */
+  courses?: Pick<Course, 'id' | 'name'> & Partial<Course> | null;
+  round_players?: RoundPlayer[];
+}
+
+export interface Score {
+  id: string;
+  round_player_id: string;
+  hole_number: number;
+  strokes: number | null;
+  putts: number | null;
+  picked_up: boolean;
+  extra_strokes: number;
+}
+
+export type ScorePatch = Partial<Pick<Score, 'strokes' | 'putts' | 'picked_up' | 'extra_strokes'>>;
+
+export interface NewRoundInput {
+  userId: string;
+  courseId: string;
+  tee: TeeColor;
+  holesCount: 9 | 18;
+  exactHandicap: number;
+  playingHandicap: number;
+  /** hole_number → golpes de ventaja iniciales. */
+  extraByHole: Map<number, number>;
+}
+
+export interface RoundDetail {
+  round: Round;
+  player: RoundPlayer;
+  scores: Score[];
+}

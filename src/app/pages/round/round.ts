@@ -1,7 +1,371 @@
-import { Component } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
+import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
+import { playingHandicap, strokeAllocation, totalsOf } from '../../core/utils/golf';
+import { AuthService } from '../../core/services/auth.service';
+import { CoursesService } from '../../core/services/courses.service';
+import { RoundsService } from '../../core/services/rounds.service';
+
+type View = 'list' | 'setup' | 'play';
+
+/** Hoyos que se juegan: todos, o ida/vuelta si se juegan 9 en un campo de 18. */
+function pickHoles(all: Hole[], course: Course | null, mode: 9 | 18, nine: 'front' | 'back'): Hole[] {
+  const sorted = [...all].sort((a, b) => a.hole_number - b.hole_number);
+  if (!course || mode === 18 || course.holes_count === 9) return sorted.slice(0, mode);
+  return nine === 'front' ? sorted.slice(0, 9) : sorted.slice(9, 18);
+}
 
 @Component({
   selector: 'app-round',
+  imports: [FormsModule, RouterLink, DatePipe],
   templateUrl: './round.html',
+  styleUrl: './round.scss',
 })
-export class Round {}
+export class Round implements OnInit, OnDestroy {
+  readonly auth = inject(AuthService);
+  private readonly coursesSvc = inject(CoursesService);
+  private readonly roundsSvc = inject(RoundsService);
+
+  readonly tees = TEES;
+  readonly teeLabel = TEE_LABEL;
+
+  readonly view = signal<View>('list');
+  readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
+
+  // ---- Lista ----
+  readonly recent = signal<RoundModel[]>([]);
+  readonly inProgress = computed(() => this.recent().filter((r) => r.status === 'in_progress'));
+  readonly finished = computed(() => this.recent().filter((r) => r.status !== 'in_progress'));
+
+  // ---- Nueva partida ----
+  readonly courses = signal<Course[]>([]);
+  readonly courseId = signal('');
+  readonly tee = signal<TeeColor>('yellow');
+  readonly mode = signal<9 | 18>(18);
+  readonly nine = signal<'front' | 'back'>('front');
+  readonly hcp = signal<number | null>(null);
+  readonly setupHoles = signal<Hole[]>([]);
+  readonly setupLoading = signal(false);
+  readonly starting = signal(false);
+
+  readonly selectedCourse = computed(() => this.courses().find((c) => c.id === this.courseId()) ?? null);
+  readonly setupPlayed = computed(() => pickHoles(this.setupHoles(), this.selectedCourse(), this.mode(), this.nine()));
+  readonly setupRating = computed(() => {
+    const c = this.selectedCourse();
+    if (!c) return null;
+    const t = this.tee();
+    return { cr: c[`cr_${t}` as const], slope: c[`slope_${t}` as const] };
+  });
+  readonly previewPH = computed<number | null>(() => {
+    const c = this.selectedCourse();
+    const h = this.hcp();
+    const played = this.setupPlayed();
+    if (!c || h == null || played.length !== this.mode()) return null;
+    const r = this.setupRating();
+    return playingHandicap({
+      exactHandicap: h,
+      cr: r?.cr ?? null,
+      slope: r?.slope ?? null,
+      pars: played.map((x) => x.par),
+      courseHoles: c.holes_count,
+    });
+  });
+
+  // ---- Partida ----
+  readonly round = signal<RoundModel | null>(null);
+  readonly player = signal<RoundPlayer | null>(null);
+  readonly holes = signal<Hole[]>([]);
+  readonly scores = signal<Score[]>([]);
+  readonly idx = signal(0);
+  readonly saveState = signal<'idle' | 'saving' | 'error'>('idle');
+
+  readonly rows = computed(() => {
+    const byHole = new Map(this.scores().map((s) => [s.hole_number, s]));
+    return this.holes().flatMap((hole) => {
+      const score = byHole.get(hole.hole_number);
+      return score ? [{ hole, score }] : [];
+    });
+  });
+  readonly current = computed(() => this.rows()[this.idx()] ?? null);
+  readonly totals = computed(() =>
+    totalsOf(
+      this.rows().map((r) => ({
+        par: r.hole.par,
+        strokes: r.score.strokes,
+        pickedUp: r.score.picked_up,
+        extra: r.score.extra_strokes,
+      })),
+    ),
+  );
+  readonly parTotal = computed(() => this.rows().reduce((a, r) => a + r.hole.par, 0));
+
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  async ngOnInit(): Promise<void> {
+    await this.auth.whenReady();
+    await this.refreshList();
+  }
+
+  ngOnDestroy(): void {
+    void this.flush();
+  }
+
+  // ================= Lista =================
+
+  async refreshList(): Promise<void> {
+    const uid = this.auth.user()?.id;
+    this.loading.set(true);
+    try {
+      this.recent.set(uid ? await this.roundsSvc.listRecent(uid) : []);
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async openSetup(): Promise<void> {
+    this.error.set(null);
+    const raw = this.auth.profile()?.['exact_handicap'];
+    const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+    this.hcp.set(Number.isFinite(n) ? n : null);
+    this.view.set('setup');
+    if (this.courses().length === 0) {
+      try {
+        this.courses.set(await this.coursesSvc.listPublished());
+      } catch (e) {
+        this.error.set(this.msg(e));
+      }
+    }
+  }
+
+  async onCourse(id: string): Promise<void> {
+    this.courseId.set(id);
+    this.setupHoles.set([]);
+    const c = this.selectedCourse();
+    if (!c) return;
+    this.mode.set(c.holes_count === 9 ? 9 : this.mode());
+    this.setupLoading.set(true);
+    try {
+      const holes = await this.coursesSvc.getHoles(id);
+      if (this.courseId() === id) this.setupHoles.set(holes);
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.setupLoading.set(false);
+    }
+  }
+
+  setMode(m: 9 | 18): void {
+    this.mode.set(m);
+  }
+
+  setHcp(v: number | null): void {
+    this.hcp.set(v);
+  }
+
+  async start(): Promise<void> {
+    const c = this.selectedCourse();
+    const uid = this.auth.user()?.id;
+    const ph = this.previewPH();
+    const hcp = this.hcp();
+    const played = this.setupPlayed();
+    if (!c || !uid || ph == null || hcp == null) return;
+    if (played.length !== this.mode()) {
+      this.error.set('Este campo no tiene todos los hoyos cargados para esa modalidad.');
+      return;
+    }
+    this.error.set(null);
+    this.starting.set(true);
+    try {
+      const extra = strokeAllocation(played, ph);
+      const detail = await this.roundsSvc.createRound({
+        userId: uid,
+        courseId: c.id,
+        tee: this.tee(),
+        holesCount: this.mode(),
+        exactHandicap: hcp,
+        playingHandicap: ph,
+        extraByHole: extra,
+      });
+      this.enterPlay({ ...detail.round, courses: c }, detail.player, played, detail.scores);
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.starting.set(false);
+    }
+  }
+
+  async resume(r: RoundModel): Promise<void> {
+    this.error.set(null);
+    this.loading.set(true);
+    try {
+      const detail = await this.roundsSvc.getRound(r.id);
+      const all = await this.coursesSvc.getHoles(detail.round.course_id);
+      const nums = new Set(detail.scores.map((s) => s.hole_number));
+      const played = all.filter((h) => nums.has(h.hole_number)).sort((a, b) => a.hole_number - b.hole_number);
+      this.enterPlay(detail.round, detail.player, played, detail.scores);
+      // primer hoyo sin completar
+      const rows = this.rows();
+      const first = rows.findIndex((x) => x.score.strokes == null && !x.score.picked_up);
+      this.idx.set(first === -1 ? 0 : first);
+    } catch (e) {
+      this.error.set(this.msg(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async remove(r: RoundModel): Promise<void> {
+    if (!confirm('¿Borrar esta partida y todos sus golpes?')) return;
+    try {
+      await this.roundsSvc.deleteRound(r.id);
+      await this.refreshList();
+    } catch (e) {
+      this.error.set(this.msg(e));
+    }
+  }
+
+  private enterPlay(round: RoundModel, player: RoundPlayer, holes: Hole[], scores: Score[]): void {
+    this.round.set(round);
+    this.player.set(player);
+    this.holes.set(holes);
+    this.scores.set(scores);
+    this.idx.set(0);
+    this.saveState.set('idle');
+    this.view.set('play');
+  }
+
+  // ================= Partida =================
+
+  distance(h: Hole): number | null {
+    const t = this.round()?.tee;
+    return t ? h[`distance_${t}` as const] : null;
+  }
+
+  goto(i: number): void {
+    this.idx.set(Math.max(0, Math.min(this.rows().length - 1, i)));
+  }
+
+  incStrokes(s: Score, par: number): void {
+    this.patch(s, { strokes: (s.strokes ?? par - 1) + 1, picked_up: false });
+  }
+
+  decStrokes(s: Score): void {
+    if (s.strokes == null) return;
+    this.patch(s, { strokes: Math.max(1, s.strokes - 1) });
+  }
+
+  clearStrokes(s: Score): void {
+    this.patch(s, { strokes: null, picked_up: false });
+  }
+
+  incPutts(s: Score): void {
+    const max = s.strokes ?? 9;
+    this.patch(s, { putts: Math.min(max, (s.putts ?? 0) + 1) });
+  }
+
+  decPutts(s: Score): void {
+    if (s.putts == null) return;
+    this.patch(s, { putts: Math.max(0, s.putts - 1) });
+  }
+
+  togglePickedUp(s: Score): void {
+    this.patch(s, s.picked_up ? { picked_up: false } : { picked_up: true, strokes: null });
+  }
+
+  /** Toca la estrella k: fija k golpes de ventaja; tocar la actual resta uno. */
+  setStars(s: Score, k: number): void {
+    this.patch(s, { extra_strokes: s.extra_strokes === k ? k - 1 : k });
+  }
+
+  resetStars(s: Score): void {
+    const ph = this.player()?.playing_handicap;
+    if (ph == null) return;
+    const auto = strokeAllocation(this.holes(), ph).get(s.hole_number) ?? 0;
+    this.patch(s, { extra_strokes: auto });
+  }
+
+  autoStars(s: Score): number {
+    const ph = this.player()?.playing_handicap;
+    return ph == null ? 0 : (strokeAllocation(this.holes(), ph).get(s.hole_number) ?? 0);
+  }
+
+  points(par: number, s: Score): number {
+    if (s.picked_up || s.strokes == null) return 0;
+    return Math.max(0, 2 + par + s.extra_strokes - s.strokes);
+  }
+
+  starText(n: number): string {
+    return n > 0 ? '★'.repeat(n) : '';
+  }
+
+  /** Aplica el cambio en memoria y programa el guardado (debounce 500 ms por hoyo). */
+  private patch(s: Score, change: Partial<Score>): void {
+    this.scores.update((all) => all.map((x) => (x.id === s.id ? { ...x, ...change } : x)));
+    const prev = this.timers.get(s.id);
+    if (prev) clearTimeout(prev);
+    this.saveState.set('saving');
+    this.timers.set(
+      s.id,
+      setTimeout(() => void this.saveOne(s.id), 500),
+    );
+  }
+
+  private async saveOne(id: string): Promise<void> {
+    this.timers.delete(id);
+    const s = this.scores().find((x) => x.id === id);
+    if (!s) return;
+    try {
+      await this.roundsSvc.updateScore(id, {
+        strokes: s.strokes,
+        putts: s.putts,
+        picked_up: s.picked_up,
+        extra_strokes: s.extra_strokes,
+      });
+      if (this.timers.size === 0) this.saveState.set('idle');
+    } catch (e) {
+      this.saveState.set('error');
+      this.error.set(`No se pudo guardar: ${this.msg(e)}`);
+    }
+  }
+
+  private async flush(): Promise<void> {
+    const ids = [...this.timers.keys()];
+    ids.forEach((id) => clearTimeout(this.timers.get(id)));
+    await Promise.all(ids.map((id) => this.saveOne(id)));
+  }
+
+  async backToList(): Promise<void> {
+    await this.flush();
+    this.view.set('list');
+    this.round.set(null);
+    await this.refreshList();
+  }
+
+  async finish(): Promise<void> {
+    const r = this.round();
+    if (!r) return;
+    const t = this.totals();
+    if (t.done < t.total && !confirm(`Faltan ${t.total - t.done} hoyos por completar. ¿Terminar igualmente?`)) return;
+    await this.flush();
+    try {
+      await this.roundsSvc.setStatus(r.id, 'completed');
+      await this.backToList();
+    } catch (e) {
+      this.error.set(this.msg(e));
+    }
+  }
+
+  courseName(r: RoundModel): string {
+    return r.courses?.name ?? 'Campo';
+  }
+
+  private msg(e: unknown): string {
+    return e instanceof Error ? e.message : 'Error inesperado';
+  }
+}

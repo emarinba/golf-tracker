@@ -1,2 +1,243 @@
-<h1>Ronda</h1>
-<p class="card">Tarjeta y registro de golpes (placeholder).</p>
+@if (!auth.ready()) {
+  <p>Cargando…</p>
+} @else if (!auth.user()) {
+  <h1>Ronda</h1>
+  <p class="card">Inicia sesión para registrar tus partidas. <a routerLink="/auth">Entrar</a></p>
+} @else {
+  @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+
+  @switch (view()) {
+    @case ('list') {
+      <div class="row">
+        <h1>Ronda</h1>
+        <button type="button" class="btn" (click)="openSetup()">+ Nueva partida</button>
+      </div>
+
+      @if (loading()) {
+        <p>Cargando partidas…</p>
+      } @else {
+        @if (inProgress().length) {
+          <h2>En curso</h2>
+          <ul class="list">
+            @for (r of inProgress(); track r.id) {
+              <li class="item live">
+                <div class="info">
+                  <strong>{{ courseName(r) }}</strong>
+                  <span class="sub">{{ r.created_at | date: 'dd/MM/yyyy HH:mm' }} · {{ r.holes_count }} hoyos · {{ teeLabel[r.tee] }}</span>
+                </div>
+                <div class="btns">
+                  <button type="button" class="btn small" (click)="resume(r)">Continuar</button>
+                  <button type="button" class="btn small danger" (click)="remove(r)">Borrar</button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+
+        <h2>Recientes</h2>
+        @if (finished().length === 0) {
+          <p class="card">Aún no has terminado ninguna partida.</p>
+        } @else {
+          <ul class="list">
+            @for (r of finished(); track r.id) {
+              <li class="item">
+                <div class="info">
+                  <strong>{{ courseName(r) }}</strong>
+                  <span class="sub">{{ r.created_at | date: 'dd/MM/yyyy HH:mm' }} · {{ r.holes_count }} hoyos · {{ teeLabel[r.tee] }}</span>
+                </div>
+                <div class="btns">
+                  <button type="button" class="btn small ghost" (click)="resume(r)">Ver</button>
+                  <button type="button" class="btn small danger" (click)="remove(r)">Borrar</button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+
+    @case ('setup') {
+      <button type="button" class="back" (click)="view.set('list')">← Partidas</button>
+      <h1>Nueva partida</h1>
+
+      <div class="panel">
+        <label>
+          Campo
+          <select [ngModel]="courseId()" (ngModelChange)="onCourse($event)">
+            <option value="">— Elige un campo —</option>
+            @for (c of courses(); track c.id) {
+              <option [value]="c.id">{{ c.name }} ({{ c.holes_count }} hoyos)</option>
+            }
+          </select>
+        </label>
+
+        @if (selectedCourse(); as c) {
+          <div class="group">
+            <span class="lbl">Barras</span>
+            <div class="seg">
+              @for (t of tees; track t) {
+                <button type="button" [class.on]="tee() === t" (click)="tee.set(t)">
+                  <span class="dot" [class]="'dot ' + t"></span>{{ teeLabel[t] }}
+                </button>
+              }
+            </div>
+            @if (setupRating(); as r) {
+              @if (r.cr == null || r.slope == null) {
+                <p class="hint warn">Este campo no tiene CR/Slope para estas barras: se usará slope 113 y CR = par.</p>
+              } @else {
+                <p class="hint">CR {{ r.cr }} · Slope {{ r.slope }}</p>
+              }
+            }
+          </div>
+
+          <div class="group">
+            <span class="lbl">Modalidad</span>
+            <div class="seg">
+              <button type="button" [class.on]="mode() === 9" (click)="setMode(9)">9 hoyos</button>
+              <button type="button" [class.on]="mode() === 18" (click)="setMode(18)" [disabled]="c.holes_count === 9">18 hoyos</button>
+            </div>
+            @if (c.holes_count === 18 && mode() === 9) {
+              <div class="seg">
+                <button type="button" [class.on]="nine() === 'front'" (click)="nine.set('front')">Ida (1–9)</button>
+                <button type="button" [class.on]="nine() === 'back'" (click)="nine.set('back')">Vuelta (10–18)</button>
+              </div>
+            }
+          </div>
+
+          <label>
+            Hándicap exacto
+            <input type="number" step="0.1" inputmode="decimal" [ngModel]="hcp()" (ngModelChange)="setHcp($event)" />
+          </label>
+
+          @if (setupLoading()) {
+            <p class="hint">Cargando hoyos…</p>
+          } @else if (previewPH() !== null) {
+            <p class="ph">Hándicap de juego: <strong>{{ previewPH() }}</strong></p>
+          } @else if (setupHoles().length < mode()) {
+            <p class="hint warn">Este campo no tiene todos los hoyos cargados para esa modalidad.</p>
+          }
+        }
+
+        <button type="button" class="btn big" (click)="start()" [disabled]="starting() || previewPH() === null">
+          {{ starting() ? 'Creando…' : 'Empezar partida' }}
+        </button>
+      </div>
+    }
+
+    @case ('play') {
+      <div class="row">
+        <button type="button" class="back" (click)="backToList()">← Partidas</button>
+        <span class="save" [class.err]="saveState() === 'error'">
+          {{ saveState() === 'saving' ? 'Guardando…' : saveState() === 'error' ? 'Error al guardar' : 'Guardado ✓' }}
+        </span>
+      </div>
+      <h1>{{ round()?.courses?.name ?? 'Partida' }}</h1>
+      <p class="sub">
+        {{ round()?.holes_count }} hoyos · {{ round() ? teeLabel[round()!.tee] : '' }} · Hcp juego {{ player()?.playing_handicap }}
+        @if (round()?.status === 'completed') { · Terminada }
+      </p>
+
+      <!-- Totales en vivo -->
+      <div class="totals" aria-live="polite">
+        <div><span>Gross</span><strong>{{ totals().gross }}</strong><small>{{ totals().toPar > 0 ? '+' : '' }}{{ totals().toPar }}</small></div>
+        <div><span>Stableford</span><strong>{{ totals().stableford }}</strong><small>neto</small></div>
+        <div><span>Scratch</span><strong>{{ totals().scratch }}</strong><small>sin ventaja</small></div>
+        <div><span>Hoyos</span><strong>{{ totals().done }}/{{ totals().total }}</strong><small>par {{ parTotal() }}</small></div>
+      </div>
+
+      <!-- Selector de hoyo -->
+      <div class="strip" role="tablist">
+        @for (r of rows(); track r.hole.hole_number; let i = $index) {
+          <button
+            type="button" role="tab" [class.on]="i === idx()"
+            [class.done]="r.score.strokes !== null || r.score.picked_up"
+            (click)="goto(i)"
+          >{{ r.hole.hole_number }}</button>
+        }
+      </div>
+
+      @if (current(); as cur) {
+        <section class="hole">
+          <header>
+            <h2>Hoyo {{ cur.hole.hole_number }}</h2>
+            <span class="facts">Par {{ cur.hole.par }} · Hcp {{ cur.hole.handicap_index }}@if (distance(cur.hole) !== null) { · {{ distance(cur.hole) }} m }</span>
+          </header>
+
+          <div class="stepper">
+            <span class="lbl">Golpes</span>
+            <button type="button" class="step" (click)="decStrokes(cur.score)" aria-label="Menos golpes">−</button>
+            <output class="val" [class.struck]="cur.score.picked_up">
+              {{ cur.score.picked_up ? '✕' : (cur.score.strokes ?? '–') }}
+            </output>
+            <button type="button" class="step" (click)="incStrokes(cur.score, cur.hole.par)" aria-label="Más golpes">+</button>
+          </div>
+
+          <div class="stepper">
+            <span class="lbl">Putts</span>
+            <button type="button" class="step" (click)="decPutts(cur.score)" aria-label="Menos putts">−</button>
+            <output class="val">{{ cur.score.putts ?? '–' }}</output>
+            <button type="button" class="step" (click)="incPutts(cur.score)" aria-label="Más putts">+</button>
+          </div>
+
+          <div class="line">
+            <button type="button" class="btn ghost" [class.active]="cur.score.picked_up" (click)="togglePickedUp(cur.score)">
+              {{ cur.score.picked_up ? '✕ Recogida (quitar)' : 'Recoger bola' }}
+            </button>
+            @if (cur.score.strokes !== null) {
+              <button type="button" class="btn ghost" (click)="clearStrokes(cur.score)">Borrar golpes</button>
+            }
+          </div>
+
+          <div class="stars">
+            <span class="lbl">Golpes de ventaja</span>
+            <span class="starbtns">
+              @for (k of [1, 2, 3]; track k) {
+                <button
+                  type="button" class="star" [class.on]="cur.score.extra_strokes >= k"
+                  (click)="setStars(cur.score, k)" [attr.aria-label]="k + ' golpes de ventaja'"
+                >{{ cur.score.extra_strokes >= k ? '★' : '☆' }}</button>
+              }
+            </span>
+            @if (cur.score.extra_strokes !== autoStars(cur.score)) {
+              <button type="button" class="link" (click)="resetStars(cur.score)">Auto ({{ autoStars(cur.score) }})</button>
+            }
+          </div>
+
+          <p class="pts">Stableford del hoyo: <strong>{{ points(cur.hole.par, cur.score) }}</strong></p>
+
+          <div class="nav">
+            <button type="button" class="btn ghost" (click)="goto(idx() - 1)" [disabled]="idx() === 0">← Anterior</button>
+            @if (idx() < rows().length - 1) {
+              <button type="button" class="btn" (click)="goto(idx() + 1)">Siguiente →</button>
+            } @else {
+              <button type="button" class="btn" (click)="finish()">Terminar partida</button>
+            }
+          </div>
+        </section>
+      }
+
+      <!-- Tarjeta completa -->
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>H</th><th>Par</th><th>Hcp</th><th>★</th><th>Golpes</th><th>Putts</th><th>Pts</th></tr></thead>
+          <tbody>
+            @for (r of rows(); track r.hole.hole_number; let i = $index) {
+              <tr [class.cur]="i === idx()" (click)="goto(i)">
+                <th scope="row">{{ r.hole.hole_number }}</th>
+                <td>{{ r.hole.par }}</td>
+                <td>{{ r.hole.handicap_index }}</td>
+                <td>{{ starText(r.score.extra_strokes) }}</td>
+                <td [class.struck]="r.score.picked_up">{{ r.score.picked_up ? '✕' : (r.score.strokes ?? '') }}</td>
+                <td>{{ r.score.putts ?? '' }}</td>
+                <td>{{ points(r.hole.par, r.score) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr><th>Tot</th><td>{{ parTotal() }}</td><td></td><td></td><td>{{ totals().gross }}</td><td></td><td>{{ totals().stableford }}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    }
+  }
+}
