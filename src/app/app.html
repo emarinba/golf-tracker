@@ -1,4 +1,16 @@
-<header class="topbar">{{ appName }}</header>
+<header class="topbar">
+  <span class="brand">{{ appName }}</span>
+  @if (auth.ready()) {
+    @if (auth.email(); as email) {
+      <span class="session">
+        <span class="who" [title]="email"><span aria-hidden="true">👤</span> {{ email }}</span>
+        <button type="button" class="top-btn" (click)="signOut()">Salir</button>
+      </span>
+    } @else {
+      <a class="top-btn" routerLink="/auth">Entrar</a>
+    }
+  }
+</header>
 <main class="content"><router-outlet /></main>
 <nav class="tabbar" aria-label="Navegación principal">
   @for (l of links; track l.path) {

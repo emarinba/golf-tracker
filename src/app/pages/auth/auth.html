@@ -1,2 +1,37 @@
 <h1>Cuenta</h1>
-<p class="card">Acceso y registro con Supabase Auth (placeholder).</p>
+
+@if (!auth.ready()) {
+  <p>Cargando…</p>
+} @else if (auth.user(); as user) {
+  <div class="card">
+    <p>Sesión iniciada como <strong>{{ user.email }}</strong></p>
+    <button type="button" class="btn" (click)="signOut()">Cerrar sesión</button>
+  </div>
+  @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+} @else {
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" [class.on]="mode() === 'login'" (click)="setMode('login')">Entrar</button>
+    <button type="button" role="tab" [class.on]="mode() === 'register'" (click)="setMode('register')">Registrarme</button>
+  </div>
+
+  <form (ngSubmit)="submit()" #f="ngForm">
+    <label>
+      Email
+      <input type="email" name="email" [(ngModel)]="email" required autocomplete="email" inputmode="email" />
+    </label>
+    <label>
+      Contraseña
+      <input
+        type="password" name="password" [(ngModel)]="password" required minlength="6"
+        [autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+      />
+    </label>
+
+    @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+    @if (info()) { <p class="msg ok" role="status">{{ info() }}</p> }
+
+    <button type="submit" class="btn" [disabled]="loading() || f.invalid">
+      {{ loading() ? 'Un momento…' : mode() === 'login' ? 'Entrar' : 'Crear cuenta' }}
+    </button>
+  </form>
+}

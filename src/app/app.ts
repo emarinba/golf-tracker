@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
+import { AuthService } from './core/services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -9,6 +10,9 @@ import { APP_NAME } from './app.config';
   styleUrl: './app.scss',
 })
 export class App {
+  readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
   readonly appName = APP_NAME;
   readonly links = [
     { path: '/home', label: 'Inicio' },
@@ -17,4 +21,9 @@ export class App {
     { path: '/auth', label: 'Cuenta' },
     { path: '/admin', label: 'Admin' },
   ];
+
+  async signOut(): Promise<void> {
+    await this.auth.signOut();
+    await this.router.navigateByUrl('/home');
+  }
 }
