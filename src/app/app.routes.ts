@@ -1,12 +1,12 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
-import { authGuard, guestGuard } from './core/guards/auth.guard';
+import { authGuard, guestOnlyGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    canActivate: [guestGuard],
+    canActivate: [guestOnlyGuard],
     loadComponent: () => import('./pages/landing/landing').then((m) => m.Landing),
   },
   { path: 'auth', loadComponent: () => import('./pages/auth/auth').then((m) => m.Auth) },

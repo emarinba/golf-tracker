@@ -6,15 +6,18 @@ import { AuthService } from '../services/auth.service';
 export const authGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  await auth.whenReady();
+  await auth.whenSession();
   if (auth.user()) return true;
   return router.createUrlTree(['/auth'], { queryParams: { reason: 'login', redirect: state.url } });
 };
 
-/** Landing: solo para invitados; con sesión, directo a la partida. */
-export const guestGuard: CanActivateFn = async () => {
+/**
+ * Landing (`/`): solo para invitados. Espera a que se restaure la sesión y, si hay
+ * usuario, devuelve un UrlTree a /round, de modo que la landing nunca llega a pintarse.
+ */
+export const guestOnlyGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  await auth.whenReady();
+  await auth.whenSession();
   return auth.user() ? router.createUrlTree(['/round']) : true;
 };

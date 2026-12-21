@@ -15,12 +15,15 @@ export class AuthService {
   private readonly _session = signal<Session | null>(null);
   private readonly _profile = signal<Profile | null>(null);
   private readonly _ready = signal(false);
+  private readonly _sessionChecked = signal(false);
   private readonly _profileError = signal<string | null>(null);
 
   readonly session = this._session.asReadonly();
   readonly profile = this._profile.asReadonly();
   /** true cuando ya se conoce la sesión y (si la hay) el perfil. */
   readonly ready = this._ready.asReadonly();
+  /** true hasta que se sabe si hay sesión guardada (no espera al perfil). */
+  readonly loading = computed(() => !this._sessionChecked());
   /** Motivo por el que no se pudo cargar el perfil (RLS, fila inexistente, red…). */
   readonly profileError = this._profileError.asReadonly();
   readonly user = computed(() => this._session()?.user ?? null);
@@ -29,16 +32,27 @@ export class AuthService {
 
   private profileUserId: string | null = null;
   private profileLoad: Promise<void> = Promise.resolve();
+  private sessionLoad: Promise<void> = Promise.resolve();
 
   constructor() {
+    // Restaurar sesión (también procesa el retorno de OAuth) y, después, el perfil.
+    // Las rutas de acceso solo esperan a la sesión; el perfil sigue cargando en segundo plano.
+    let resolveSession!: () => void;
+    this.sessionLoad = new Promise<void>((r) => (resolveSession = r));
     this.profileLoad = this.supabase.auth
       .getSession()
       .then(async ({ data }) => {
         this._session.set(data.session);
+        this._sessionChecked.set(true);
+        resolveSession();
         await this.loadProfile(data.session?.user.id ?? null);
       })
       .catch(() => undefined)
-      .finally(() => this._ready.set(true));
+      .finally(() => {
+        this._sessionChecked.set(true);
+        resolveSession();
+        this._ready.set(true);
+      });
 
     // Sin await en el callback (recomendado por supabase-js); la carga va diferida.
     this.supabase.auth.onAuthStateChange((event, session) => {
@@ -51,7 +65,12 @@ export class AuthService {
     });
   }
 
-  /** Espera a conocer sesión y perfil (para guards). */
+  /** Espera solo a saber si hay sesión (guards de acceso y landing). */
+  async whenSession(): Promise<void> {
+    await this.sessionLoad;
+  }
+
+  /** Espera a conocer sesión y perfil (guard de admin). */
   async whenReady(): Promise<void> {
     await this.profileLoad;
   }

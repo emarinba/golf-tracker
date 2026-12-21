@@ -34,7 +34,7 @@ export class App {
   constructor() {
     // Si la sesión se pierde (expiración, otra pestaña), fuera de las zonas internas.
     effect(() => {
-      if (this.auth.ready() && !this.auth.user()) {
+      if (!this.auth.loading() && !this.auth.user()) {
         const url = this.router.url;
         if (url !== '/' && !url.startsWith('/auth')) void this.router.navigateByUrl('/');
       }
