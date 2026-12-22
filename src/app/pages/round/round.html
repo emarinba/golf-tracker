@@ -177,16 +177,14 @@
 
     @case ('play') {
       <div class="play" [class.open]="summaryOpen()">
-        <div class="row top">
+        <div class="phead">
           <button type="button" class="back" (click)="backToList()">← Partidas</button>
-          <span class="save" [class.err]="saveState() === 'error'" [class.busy]="saveState() === 'saving'" aria-live="polite">
-            {{ saveState() === 'saving' ? 'Guardando…' : saveState() === 'error' ? 'Error al guardar' : 'Guardado ✓' }}
-          </span>
+          <div class="ptitle">
+            <strong>{{ round()?.courses?.name ?? 'Partida' }}</strong>
+            <span>{{ player() ? teeLabel[player()!.tee_color] : '' }} · Hcp juego {{ player()?.playing_handicap }}@if (round()?.status === 'completed') { · Terminada }</span>
+          </div>
+          @if (saveState() === 'error') { <span class="save err" role="alert">Sin guardar</span> }
         </div>
-        <p class="sub">
-          <strong>{{ round()?.courses?.name ?? 'Partida' }}</strong> · {{ player() ? teeLabel[player()!.tee_color] : '' }} · Hcp juego {{ player()?.playing_handicap }}
-          @if (round()?.status === 'completed') { · Terminada }
-        </p>
 
         <!-- Tira de hoyos -->
         <div class="strip" role="tablist" aria-label="Hoyos">
@@ -208,7 +206,27 @@
           <header>
             <div class="hno"><span>Hoyo</span><strong>{{ cur.hole.hole_number }}</strong></div>
             <div class="facts">
-              <span><small>Par</small><b>{{ cur.hole.par }}</b></span>
+              <span class="parbox">
+                <button
+                  type="button" class="parbtn" [class.on]="cur.hole.par !== originalPar(cur.hole.hole_number)" [class.open]="live && parOpen()"
+                  (click)="togglePar($event)" [attr.aria-expanded]="live && parOpen()"
+                  [attr.aria-label]="'Par ' + cur.hole.par + '. Tocar para editar'"
+                >
+                  <small>Par</small><b>{{ cur.hole.par }}</b>
+                </button>
+                @if (live && parOpen()) {
+                  <span class="pop" role="dialog" aria-label="Editar par">
+                    <span class="adj">
+                      <button type="button" class="step sm" (click)="adjustPar(cur.hole, -1)" [disabled]="cur.hole.par <= 3" aria-label="Bajar par">−</button>
+                      <output class="starval">{{ cur.hole.par }}</output>
+                      <button type="button" class="step sm" (click)="adjustPar(cur.hole, 1)" [disabled]="cur.hole.par >= 6" aria-label="Subir par">+</button>
+                    </span>
+                    @if (cur.hole.par !== originalPar(cur.hole.hole_number)) {
+                      <button type="button" class="link" (click)="resetPar(cur.hole)">Restablecer ({{ originalPar(cur.hole.hole_number) }})</button>
+                    }
+                  </span>
+                }
+              </span>
               <span><small>Índice</small><b>{{ idxOf(cur.hole) }}</b></span>
               @if (distance(cur.hole) !== null) { <span class="far"><small>Metros</small><b>{{ distance(cur.hole) }}</b></span> }
               <span class="starbox">

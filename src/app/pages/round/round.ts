@@ -23,6 +23,8 @@ const HP_MIN = -10;
 const HP_MAX = 54;
 const MIN_EXTRA = -1;
 const MAX_EXTRA = 5;
+const PAR_MIN = 3;
+const PAR_MAX = 6;
 /** Autoguardado casi inmediato: solo agrupa toques muy seguidos de un mismo hoyo. */
 const SAVE_DELAY_MS = 250;
 /** Swipe: desplazamiento horizontal mínimo (px) y dominio sobre el vertical. */
@@ -154,11 +156,15 @@ export class Round implements OnInit, OnDestroy {
   readonly playSex = signal<Sex>('men');
   readonly saveState = signal<'idle' | 'saving' | 'error'>('idle');
 
+  /** Par ajustado a mano por hoyo (hole_number → par); se guarda en el navegador por partida. */
+  readonly parOverrides = signal<Record<number, number>>({});
+  readonly parOpen = signal(false);
+
   readonly rows = computed(() => {
     const byHole = new Map(this.scores().map((s) => [s.hole_number, s]));
     return this.holes().flatMap((hole) => {
       const score = byHole.get(hole.hole_number);
-      return score ? [{ hole, score }] : [];
+      return score ? [{ hole: { ...hole, par: this.parOverrides()[hole.hole_number] ?? hole.par }, score }] : [];
     });
   });
   readonly current = computed(() => this.rows()[this.idx()] ?? null);
@@ -490,6 +496,8 @@ export class Round implements OnInit, OnDestroy {
   }
 
   private enterPlay(round: RoundModel, player: RoundPlayer, holes: Hole[], scores: Score[]): void {
+    this.parOverrides.set(this.loadPars(round.id));
+    this.closePops();
     this.round.set(round);
     this.player.set(player);
     this.holes.set(holes);
@@ -543,7 +551,7 @@ export class Round implements OnInit, OnDestroy {
   /** Cambia de hoyo (botones, tira, tarjeta): la saliente y la entrante se deslizan en paralelo. */
   goto(i: number): void {
     const target = Math.max(0, Math.min(this.rows().length, i));
-    this.starsOpen.set(false);
+    this.closePops();
     if (this.sliding) {
       this.queued = target;
       return;
@@ -610,7 +618,7 @@ export class Round implements OnInit, OnDestroy {
       st.axis = Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO ? 'x' : 'y';
       if (st.axis === 'x') {
         this.measure();
-        this.starsOpen.set(false);
+        this.closePops();
         this.dragging.set(true);
       }
     }
@@ -659,7 +667,58 @@ export class Round implements OnInit, OnDestroy {
 
   toggleStars(e: Event): void {
     e.stopPropagation();
+    this.parOpen.set(false);
     this.starsOpen.update((v) => !v);
+  }
+
+  togglePar(e: Event): void {
+    e.stopPropagation();
+    this.starsOpen.set(false);
+    this.parOpen.update((v) => !v);
+  }
+
+  closePops(): void {
+    this.starsOpen.set(false);
+    this.parOpen.set(false);
+  }
+
+  originalPar(holeNumber: number): number {
+    return this.holes().find((h) => h.hole_number === holeNumber)?.par ?? 4;
+  }
+
+  /** Ajusta el par del hoyo (3–6); si coincide con el original se quita el ajuste. */
+  adjustPar(h: Hole, delta: number): void {
+    const next = Math.max(PAR_MIN, Math.min(PAR_MAX, h.par + delta));
+    this.setPar(h.hole_number, next);
+  }
+
+  resetPar(h: Hole): void {
+    this.setPar(h.hole_number, this.originalPar(h.hole_number));
+  }
+
+  private setPar(holeNumber: number, par: number): void {
+    this.parOverrides.update((o) => {
+      const { [holeNumber]: _old, ...rest } = o;
+      return par === this.originalPar(holeNumber) ? rest : { ...rest, [holeNumber]: par };
+    });
+    const id = this.round()?.id;
+    if (!id) return;
+    try {
+      localStorage.setItem(`golfty.par.${id}`, JSON.stringify(this.parOverrides()));
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }
+
+  private loadPars(roundId: string): Record<number, number> {
+    try {
+      const raw = JSON.parse(localStorage.getItem(`golfty.par.${roundId}`) ?? '{}') as Record<string, unknown>;
+      const out: Record<number, number> = {};
+      for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && v >= PAR_MIN && v <= PAR_MAX) out[Number(k)] = v;
+      return out;
+    } catch {
+      return {};
+    }
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -671,7 +730,7 @@ export class Round implements OnInit, OnDestroy {
 
   @HostListener('document:click', ['$event'])
   onDocClick(e: Event): void {
-    if (this.starsOpen() && !(e.target as HTMLElement | null)?.closest('.starbox')) this.starsOpen.set(false);
+    if ((this.starsOpen() || this.parOpen()) && !(e.target as HTMLElement | null)?.closest('.starbox, .parbox')) this.closePops();
   }
 
   /** Nombre del resultado del hoyo («Par», «Bogey»…), o la ayuda si aún no hay golpes. */
