@@ -1,10 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
-import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, strokeAllocation, totalsOf } from '../../core/utils/golf';
+import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
 import { AuthService } from '../../core/services/auth.service';
 import { CoursesService } from '../../core/services/courses.service';
 import { RoundsService } from '../../core/services/rounds.service';
@@ -22,6 +22,35 @@ const HP_MIN = -10;
 const HP_MAX = 54;
 const MIN_EXTRA = -1;
 const MAX_EXTRA = 5;
+/** Autoguardado casi inmediato: solo agrupa toques muy seguidos de un mismo hoyo. */
+const SAVE_DELAY_MS = 250;
+/** Swipe: desplazamiento horizontal mínimo (px) y dominio sobre el vertical. */
+const SWIPE_MIN = 60;
+const SWIPE_RATIO = 1.5;
+
+type Result = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'none';
+
+/** Celda de la tarjeta de golf: un hoyo, un subtotal (Ida/Vuelta) o el Total. */
+export interface CardCol {
+  kind: 'hole' | 'sub' | 'total';
+  label: string;
+  par: number;
+  idx: string;
+  stars: string;
+  strokes: string;
+  ptsH: number | null;
+  ptsS: number | null;
+  result: Result;
+  current: boolean;
+  index: number;
+}
+
+function resultOf(par: number, strokes: number | null, pickedUp: boolean): Result {
+  if (pickedUp) return 'double';
+  if (strokes == null) return 'none';
+  const d = strokes - par;
+  return strokes === 1 || d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 0 ? 'par' : d === 1 ? 'bogey' : 'double';
+}
 
 @Component({
   selector: 'app-round',
@@ -33,6 +62,7 @@ export class Round implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly coursesSvc = inject(CoursesService);
   private readonly roundsSvc = inject(RoundsService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly tees = TEES;
   readonly teeLabel = TEE_LABEL;
@@ -135,6 +165,43 @@ export class Round implements OnInit, OnDestroy {
       })),
     ),
   );
+  /** Resumen inferior plegado (por defecto) o desplegado en modo tarjeta. */
+  readonly summaryOpen = signal(false);
+  readonly allDone = computed(() => this.totals().total > 0 && this.totals().done === this.totals().total);
+
+  /** Columnas de la tarjeta: hoyos + subtotales Ida/Vuelta (solo con 18) + Total. */
+  readonly card = computed<CardCol[]>(() => {
+    const rows = this.rows();
+    const cur = this.idx();
+    const holeCols: CardCol[] = rows.map((r, i) => ({
+      kind: 'hole',
+      label: String(r.hole.hole_number),
+      par: r.hole.par,
+      idx: String(this.idxOf(r.hole)),
+      stars: this.starText(r.score.extra_strokes) || (r.score.extra_strokes < 0 ? `−${-r.score.extra_strokes}` : ''),
+      strokes: r.score.picked_up ? '✕' : r.score.strokes == null ? '' : String(r.score.strokes),
+      ptsH: r.score.strokes == null && !r.score.picked_up ? null : this.points(r.hole.par, r.score),
+      ptsS: r.score.strokes == null && !r.score.picked_up ? null : this.pointsScratch(r.hole.par, r.score),
+      result: resultOf(r.hole.par, r.score.strokes, r.score.picked_up),
+      current: i === cur,
+      index: i,
+    }));
+    const sum = (label: string, kind: 'sub' | 'total', from: number, to: number): CardCol => {
+      const t = totalsOf(
+        rows.slice(from, to).map((r) => ({ par: r.hole.par, strokes: r.score.strokes, pickedUp: r.score.picked_up, extra: r.score.extra_strokes })),
+      );
+      return {
+        kind, label, current: false, index: -1, result: 'none',
+        par: rows.slice(from, to).reduce((a, r) => a + r.hole.par, 0),
+        idx: '', stars: '',
+        strokes: t.done > 0 ? String(t.gross) : '',
+        ptsH: t.done > 0 ? t.stableford : null,
+        ptsS: t.done > 0 ? t.scratch : null,
+      };
+    };
+    if (rows.length !== 18) return [...holeCols, sum('Total', 'total', 0, rows.length)];
+    return [...holeCols.slice(0, 9), sum('Ida', 'sub', 0, 9), ...holeCols.slice(9), sum('Vuelta', 'sub', 9, 18), sum('Total', 'total', 0, 18)];
+  });
   readonly parTotal = computed(() => this.rows().reduce((a, r) => a + r.hole.par, 0));
 
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -359,6 +426,35 @@ export class Round implements OnInit, OnDestroy {
 
   goto(i: number): void {
     this.idx.set(Math.max(0, Math.min(this.rows().length - 1, i)));
+    setTimeout(() => this.host.nativeElement.querySelector('.strip button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }));
+  }
+
+  // ---- Swipe (solo sobre la tarjeta del hoyo actual) ----
+  private touch: { x: number; y: number } | null = null;
+
+  swipeStart(e: TouchEvent): void {
+    const t = e.touches.length === 1 ? e.touches[0] : null;
+    this.touch = t ? { x: t.clientX, y: t.clientY } : null;
+  }
+
+  swipeEnd(e: TouchEvent): void {
+    const start = this.touch;
+    this.touch = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
+    this.goto(this.idx() + (dx < 0 ? 1 : -1));
+  }
+
+  swipeCancel(): void {
+    this.touch = null;
+  }
+
+  /** Los toques dentro de la tarjeta-resumen nunca llegan al swipe del hoyo. */
+  isolate(e: Event): void {
+    e.stopPropagation();
   }
 
   incStrokes(s: Score, par: number): void {
@@ -372,16 +468,6 @@ export class Round implements OnInit, OnDestroy {
 
   clearStrokes(s: Score): void {
     this.patch(s, { strokes: null, picked_up: false });
-  }
-
-  incPutts(s: Score): void {
-    const max = s.strokes ?? 9;
-    this.patch(s, { putts: Math.min(max, (s.putts ?? 0) + 1) });
-  }
-
-  decPutts(s: Score): void {
-    if (s.putts == null) return;
-    this.patch(s, { putts: Math.max(0, s.putts - 1) });
   }
 
   togglePickedUp(s: Score): void {
@@ -412,8 +498,12 @@ export class Round implements OnInit, OnDestroy {
   }
 
   points(par: number, s: Score): number {
-    if (s.picked_up || s.strokes == null) return 0;
-    return Math.max(0, 2 + par + s.extra_strokes - s.strokes);
+    return stablefordPoints(par, s.strokes, s.extra_strokes, s.picked_up);
+  }
+
+  /** Puntos scratch: Stableford sin golpes de ventaja. */
+  pointsScratch(par: number, s: Score): number {
+    return stablefordPoints(par, s.strokes, 0, s.picked_up);
   }
 
   idxOf(h: Hole): number {
@@ -447,7 +537,7 @@ export class Round implements OnInit, OnDestroy {
     return n > 0 ? '★'.repeat(n) : '';
   }
 
-  /** Aplica el cambio en memoria y programa el guardado (debounce 500 ms por hoyo). */
+  /** Aplica el cambio en memoria y programa el guardado (debounce corto por hoyo). */
   private patch(s: Score, change: Partial<Score>): void {
     this.scores.update((all) => all.map((x) => (x.id === s.id ? { ...x, ...change } : x)));
     const prev = this.timers.get(s.id);
@@ -455,7 +545,7 @@ export class Round implements OnInit, OnDestroy {
     this.saveState.set('saving');
     this.timers.set(
       s.id,
-      setTimeout(() => void this.saveOne(s.id), 500),
+      setTimeout(() => void this.saveOne(s.id), SAVE_DELAY_MS),
     );
   }
 
