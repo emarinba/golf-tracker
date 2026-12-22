@@ -1,29 +1,39 @@
-import { Component, ElementRef, effect, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, effect, inject, input, signal, viewChild } from '@angular/core';
 
-/** Velocidad del desplazamiento (px/s) y hueco entre la cola y la cabeza del texto. */
+/** Velocidad del desplazamiento (px/s) y duración mínima de una vuelta (s). */
 const SPEED = 45;
 const MIN_SECONDS = 6;
 
 /**
- * Título de una sola línea. Si cabe, se ve quieto. Si no cabe, se desplaza a la izquierda en bucle
- * continuo («tren»): dos copias separadas por un hueco fijo y translateX(0 → -50%).
- * Con `prefers-reduced-motion: reduce` no se anima: se corta con puntos suspensivos.
+ * Título de una sola línea que se desplaza en bucle («tren») solo si no cabe.
+ *
+ * USO: `<app-marquee [text]="titulo" />` dentro de cualquier contenedor (p. ej. `<strong>`).
+ * No hace falta parchear los padres: el host usa `contain: inline-size`, así que su contenido
+ * NUNCA ensancha a flex/grid; ocupa el ancho disponible (`width: 100%`) y recorta lo que sobra.
+ * Único requisito: el padre debe tener un ancho definido por su layout (bloque, columna flex que
+ * estira, o celda `minmax(0, 1fr)`), no un ancho «según contenido» (inline-flex, `auto`).
+ *
+ * Medición: un span oculto (`.measure`) mide el texto real; se recalcula tras pintar, al cargar las
+ * fuentes, al cambiar el texto y con ResizeObserver (host y medidor). Con `prefers-reduced-motion`
+ * no se anima: se corta con «…».
  */
 @Component({
   selector: 'app-marquee',
   template: `
-    <span class="win" #win [attr.aria-label]="text()">
+    <span class="win" [attr.aria-label]="text()">
+      <span class="measure" #measure aria-hidden="true">{{ text() }}</span>
       <span class="track" [class.run]="run()" [style.--dur]="dur() + 's'">
-        <span class="seg" #seg>{{ text() }}</span>
+        <span class="seg">{{ text() }}</span>
         @if (run()) { <span class="seg" aria-hidden="true">{{ text() }}</span> }
       </span>
     </span>
   `,
   styles: `
-    :host { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
-    .win { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
-    .track { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .seg { display: inline-block; flex: 0 0 auto; }
+    :host { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; contain: inline-size; }
+    .win { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+    .measure { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; white-space: nowrap; }
+    .track { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .seg { display: inline-block; flex: 0 0 auto; white-space: nowrap; }
     .track.run { display: inline-flex; width: max-content; overflow: visible; animation: marquee var(--dur, 10s) linear infinite; will-change: transform; }
     .track.run .seg { padding-right: 2.5rem; }
     @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -35,34 +45,41 @@ export class MarqueeText {
   readonly run = signal(false);
   readonly dur = signal(10);
 
-  private readonly win = viewChild<ElementRef<HTMLElement>>('win');
-  private readonly seg = viewChild<ElementRef<HTMLElement>>('seg');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly measurer = viewChild<ElementRef<HTMLElement>>('measure');
 
   constructor() {
+    // Tras el primer pintado y cada vez que cambia el texto o aparece el medidor.
+    afterNextRender(() => {
+      this.schedule();
+      void document.fonts?.ready.then(() => this.update());
+    });
     effect((onCleanup) => {
-      const w = this.win()?.nativeElement;
-      this.text(); // recalcular al cambiar el texto
-      if (!w || typeof ResizeObserver === 'undefined') return;
-      const measure = () => this.measure();
-      const ro = new ResizeObserver(measure);
-      ro.observe(w);
-      const t = setTimeout(measure); // tras pintar el nuevo texto
-      onCleanup(() => {
-        ro.disconnect();
-        clearTimeout(t);
-      });
+      const m = this.measurer()?.nativeElement;
+      this.text();
+      if (!m) return;
+      this.schedule();
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(() => this.update());
+      ro.observe(this.host);
+      ro.observe(m); // si cambia la fuente o el texto, cambia el medidor
+      onCleanup(() => ro.disconnect());
     });
   }
 
-  private measure(): void {
-    const w = this.win()?.nativeElement;
-    const s = this.seg()?.nativeElement;
-    if (!w || !s) return;
-    const gap = parseFloat(getComputedStyle(s).paddingRight) || 0;
-    const textW = s.offsetWidth - gap;
+  private schedule(): void {
+    setTimeout(() => this.update(), 0);
+    requestAnimationFrame(() => this.update());
+  }
+
+  private update(): void {
+    const m = this.measurer()?.nativeElement;
+    if (!m) return;
+    const textW = m.getBoundingClientRect().width;
+    const boxW = this.host.getBoundingClientRect().width;
+    if (!boxW || !textW) return; // aún sin layout
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const overflow = textW > w.clientWidth + 1;
     this.dur.set(Math.max(MIN_SECONDS, (textW + 40) / SPEED)); // 40 px ≈ 2,5 rem de hueco
-    this.run.set(overflow && !reduce);
+    this.run.set(textW > boxW + 0.5 && !reduce);
   }
 }

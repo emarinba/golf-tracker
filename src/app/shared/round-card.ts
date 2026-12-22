@@ -53,7 +53,8 @@ import { MarqueeText } from './marquee-text';
   `,
   styles: `
     :host { display: block; width: 100%; max-width: 100%; min-width: 0; }
-    .info { display: flex; flex-direction: column; min-width: 0; }
+    .info { display: flex; flex-direction: column; min-width: 0; max-width: 100%; overflow: hidden; }
+    .info strong { display: block; min-width: 0; max-width: 100%; overflow: hidden; }
     .sub { color: var(--muted); font-size: 0.75rem; margin: 0; }
     .rt { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
 .rcard { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: visible; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; box-shadow: var(--shadow); transition: border-color 0.2s, box-shadow 0.2s;

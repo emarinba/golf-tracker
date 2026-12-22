@@ -10,8 +10,8 @@ h2 { margin-top: 1.25rem; }
 /* Partida */
 .phead { display: flex; align-items: center; gap: 0.625rem; margin-bottom: 0.25rem; min-height: 2.5rem;
   .back { flex: 0 0 auto; white-space: nowrap; }
-  .ptitle { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; padding-left: 0.625rem; border-left: 1px solid var(--line);
-    strong, span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } strong { font-size: 0.9375rem; color: var(--ink); } span { font-size: 0.75rem; color: var(--muted); } }
+  .ptitle { flex: 1; min-width: 0; max-width: 100%; overflow: hidden; display: flex; flex-direction: column; line-height: 1.2; padding-left: 0.625rem; border-left: 1px solid var(--line);
+    strong, span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } strong { display: block; min-width: 0; max-width: 100%; font-size: 0.9375rem; color: var(--ink); } span { font-size: 0.75rem; color: var(--muted); } }
 }
 .save { flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 9999px; &.err { color: var(--danger); background: var(--danger-bg); } }
 
@@ -145,7 +145,7 @@ h2 { margin-top: 1.25rem; }
 .list > li { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .rt { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
 .rtap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.875rem; border-radius: 1rem; cursor: pointer; &:active { transform: scale(0.99); }
-  .info { min-width: 0; gap: 0; strong { font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  .info { min-width: 0; max-width: 100%; overflow: hidden; gap: 0; strong { display: block; min-width: 0; max-width: 100%; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
   -webkit-tap-highlight-color: transparent;
   /* El texto y la barra no interceptan: el clic siempre llega a la ficha entera */
   .info > * { pointer-events: none; } }
