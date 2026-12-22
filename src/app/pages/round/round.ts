@@ -444,6 +444,11 @@ export class Round implements OnInit, OnDestroy {
   /** Hoyo que asoma en la tarjeta «fantasma» (null = ninguno) y de qué lado (+1 derecha, −1 izquierda). */
   readonly peek = signal<number | null>(null);
   readonly peekDir = signal<1 | -1>(1);
+  /** Paso final tras el último hoyo (no está en la tira): resumen + Finalizar. Solo se llega deslizando. */
+  readonly isFinish = computed(() => this.rows().length > 0 && this.idx() === this.rows().length);
+  readonly peekIsFinish = computed(() => this.peek() !== null && this.peek() === this.rows().length);
+  /** Alto medido de una tarjeta de hoyo, para que el paso final no cambie la altura de la pantalla. */
+  readonly holeH = signal(0);
   readonly peekRow = computed(() => {
     const p = this.peek();
     return p === null ? null : (this.rows()[p] ?? null);
@@ -454,7 +459,9 @@ export class Round implements OnInit, OnDestroy {
   readonly pageW = signal(336);
 
   private measure(): number {
-    const w = this.host.nativeElement.querySelector<HTMLElement>('.hole')?.offsetWidth || 320;
+    const el = this.host.nativeElement.querySelector<HTMLElement>('.hole');
+    const w = el?.offsetWidth || 320;
+    if (el && !this.isFinish()) this.holeH.set(el.offsetHeight);
     this.pageW.set(w + 16);
     return w + 16;
   }
@@ -465,7 +472,7 @@ export class Round implements OnInit, OnDestroy {
 
   /** Cambia de hoyo (botones, tira, tarjeta): la saliente y la entrante se deslizan en paralelo. */
   goto(i: number): void {
-    const target = Math.max(0, Math.min(this.rows().length - 1, i));
+    const target = Math.max(0, Math.min(this.rows().length, i));
     this.starsOpen.set(false);
     if (this.sliding) {
       this.queued = target;
@@ -539,7 +546,7 @@ export class Round implements OnInit, OnDestroy {
     if (st.axis !== 'x') return;
     const dir: 1 | -1 = dx < 0 ? 1 : -1;
     const next = this.idx() + dir;
-    if (next < 0 || next >= this.rows().length) {
+    if (next < 0 || next > this.rows().length) {
       this.peek.set(null);
       this.dragX.set(dx * 0.25); // resistencia en los extremos
       return;
@@ -582,6 +589,13 @@ export class Round implements OnInit, OnDestroy {
   toggleStars(e: Event): void {
     e.stopPropagation();
     this.starsOpen.update((v) => !v);
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    if (this.view() !== 'play' || (e.target as HTMLElement | null)?.closest('input, select, textarea')) return;
+    if (e.key === 'ArrowLeft') this.goto(this.idx() - 1);
+    else if (e.key === 'ArrowRight') this.goto(this.idx() + 1);
   }
 
   @HostListener('document:click', ['$event'])
@@ -696,10 +710,10 @@ export class Round implements OnInit, OnDestroy {
     );
   }
 
-  private async saveOne(id: string): Promise<void> {
+  private async saveOne(id: string): Promise<boolean> {
     this.timers.delete(id);
     const s = this.scores().find((x) => x.id === id);
-    if (!s) return;
+    if (!s) return true;
     try {
       await this.roundsSvc.updateScore(id, {
         strokes: s.strokes,
@@ -707,17 +721,27 @@ export class Round implements OnInit, OnDestroy {
         picked_up: s.picked_up,
         extra_strokes: s.extra_strokes,
       });
-      if (this.timers.size === 0) this.saveState.set('idle');
+      this.failed.delete(id);
+      if (this.timers.size === 0 && this.failed.size === 0) this.saveState.set('idle');
+      return true;
     } catch (e) {
+      console.error('[Golfty] saveOne', e);
+      this.failed.add(id);
       this.saveState.set('error');
       this.error.set(`No se pudo guardar: ${this.msg(e)}`);
+      return false;
     }
   }
 
-  private async flush(): Promise<void> {
-    const ids = [...this.timers.keys()];
+  /** Golpes que fallaron al guardar: se reintentan en el siguiente flush. */
+  private readonly failed = new Set<string>();
+
+  /** Guarda lo pendiente (y reintenta lo fallido). Devuelve false si algo no se pudo guardar. */
+  private async flush(): Promise<boolean> {
+    const ids = [...new Set([...this.timers.keys(), ...this.failed])];
     ids.forEach((id) => clearTimeout(this.timers.get(id)));
-    await Promise.all(ids.map((id) => this.saveOne(id)));
+    const res = await Promise.all(ids.map((id) => this.saveOne(id)));
+    return res.every(Boolean);
   }
 
   async backToList(): Promise<void> {
@@ -727,17 +751,24 @@ export class Round implements OnInit, OnDestroy {
     await this.refreshList();
   }
 
+  readonly finishing = signal(false);
+
   async finish(): Promise<void> {
     const r = this.round();
-    if (!r) return;
+    if (!r || this.finishing()) return;
     const t = this.totals();
     if (t.done < t.total && !confirm(`Faltan ${t.total - t.done} hoyos por completar. ¿Terminar igualmente?`)) return;
-    await this.flush();
+    this.finishing.set(true);
+    this.error.set(null);
     try {
+      if (!(await this.flush())) throw new Error(this.error() ?? 'No se pudieron guardar todos los golpes; la partida sigue abierta.');
       await this.roundsSvc.setStatus(r.id, 'completed');
       await this.backToList();
     } catch (e) {
-      this.error.set(this.msg(e));
+      console.error('[Golfty] finish', e);
+      this.error.set(`No se pudo finalizar la partida: ${this.msg(e)}`);
+    } finally {
+      this.finishing.set(false);
     }
   }
 

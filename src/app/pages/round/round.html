@@ -260,36 +260,73 @@
           </div>
         </ng-template>
 
-        @if (current(); as cur) {
+        <!-- Paso final (hoyo «19» ficticio): solo se alcanza deslizando desde el último hoyo -->
+        <ng-template #finTpl>
+          <div class="fin-card">
+            <img class="fin-logo" src="brand/logoweb.jpg?v=2" alt="Golfty" width="800" height="379" />
+            <h2>{{ round()?.status === 'completed' ? 'Partida terminada' : 'Fin de la partida' }}</h2>
+            <p class="fin-course">{{ round()?.courses?.name }} · {{ rows().length }} hoyos</p>
+            <div class="fin-grid">
+              <div><small>Golpes</small><b>{{ totals().gross }}</b><em>{{ totals().toPar > 0 ? '+' : '' }}{{ totals().toPar }} al par</em></div>
+              <div><small>Pts Hcp</small><b>{{ totals().stableford }}</b></div>
+              <div><small>Pts Scratch</small><b>{{ totals().scratch }}</b></div>
+              <div><small>Hoyos</small><b>{{ totals().done }}/{{ totals().total }}</b></div>
+            </div>
+            <p class="fin-msg" [class.warn]="!allDone()">{{ allDone() ? 'Todos los hoyos tienen golpes.' : 'Faltan ' + (totals().total - totals().done) + ' hoyos por registrar.' }}</p>
+            @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
+            @if (round()?.status === 'completed') {
+              <button type="button" class="btn big" (click)="backToList()">Salir</button>
+            } @else {
+              <button type="button" class="btn big ready" (click)="finish()" [disabled]="finishing()">{{ finishing() ? 'Guardando…' : 'Finalizar partida' }}</button>
+            }
+            <button type="button" class="btn ghost" (click)="goto(rows().length - 1)">Volver al último hoyo</button>
+          </div>
+        </ng-template>
+
+        @if (rows().length) {
           <div
             class="viewport"
             (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()"
           >
             <section
-              class="hole" [class.dragging]="dragging()"
+              class="hole" [class.dragging]="dragging()" [class.fin]="isFinish()" [style.min-height.px]="isFinish() ? holeH() : null"
               [style.transform]="dragX() === 0 && peek() === null ? 'none' : 'translate3d(' + dragX() + 'px,0,0)'"
             >
-              <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: cur, live: true }" />
+              @if (isFinish()) {
+                <ng-container *ngTemplateOutlet="finTpl" />
+              } @else {
+                <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: current(), live: true }" />
+              }
             </section>
-            @if (peekRow(); as pr) {
+            @if (peek() !== null) {
               <section
-                class="hole ghost" [class.dragging]="dragging()" aria-hidden="true" inert
+                class="hole ghost" [class.dragging]="dragging()" [class.fin]="peekIsFinish()" aria-hidden="true" inert
                 [style.transform]="'translate3d(' + (dragX() + peekDir() * pageW()) + 'px,0,0)'"
               >
-                <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: pr, live: false }" />
+                @if (peekIsFinish()) {
+                  <ng-container *ngTemplateOutlet="finTpl" />
+                } @else if (peekRow(); as pr) {
+                  <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: pr, live: false }" />
+                }
               </section>
             }
           </div>
 
           <div class="nav">
             <button type="button" class="btn small ghost" (click)="goto(idx() - 1)" [disabled]="idx() === 0" aria-label="Hoyo anterior">‹ Anterior</button>
-            <span class="swipehint">Desliza para cambiar de hoyo</span>
+            <span class="mid">
+              @if (allDone() && !isFinish() && round()?.status !== 'completed') {
+                <button type="button" class="btn small ready" (click)="goto(rows().length)">Terminar partida ›</button>
+              } @else {
+                <span class="swipehint">{{ isFinish() ? 'Resumen final' : 'Desliza para cambiar de hoyo' }}</span>
+              }
+            </span>
             <button type="button" class="btn small ghost" (click)="goto(idx() + 1)" [disabled]="idx() >= rows().length - 1" aria-label="Hoyo siguiente">Siguiente ›</button>
           </div>
         }
       </div>
 
-      <!-- Barra inferior fija: resumen plegable + finalizar -->
+      <!-- Resumen plegable (en el flujo, sin botón flotante) -->
       <div class="dock" (touchstart)="isolate($event)" (touchmove)="isolate($event)" (touchend)="isolate($event)">
         @if (summaryOpen()) {
           <div class="sheet">
@@ -351,13 +388,6 @@
             <span class="m"><small>Scr</small><b>{{ totals().scratch }}</b></span>
             <span class="m"><small>Hoyos</small><b>{{ totals().done }}/{{ totals().total }}</b></span>
           </button>
-          @if (round()?.status === 'completed') {
-            <button type="button" class="btn fin" (click)="backToList()">Salir</button>
-          } @else if (allDone()) {
-            <button type="button" class="btn fin ready" (click)="finish()">Finalizar partida</button>
-          } @else {
-            <span class="prog">Faltan {{ totals().total - totals().done }}</span>
-          }
         </div>
       </div>
     }

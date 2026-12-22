@@ -82,14 +82,44 @@ export class RoundsService {
     return { round, player, scores };
   }
 
+  /**
+   * Actualiza un score. Con RLS, un UPDATE sin permiso NO da error: devuelve 0 filas.
+   * Lo comprobamos para no tragar el fallo en silencio.
+   */
   async updateScore(scoreId: string, patch: ScorePatch): Promise<void> {
-    const { error } = await this.db.from('scores').update(patch).eq('id', scoreId);
-    if (error) throw new Error(error.message);
+    const { data, error } = await this.db.from('scores').update(patch).eq('id', scoreId).select('id');
+    if (error) {
+      console.error('[Golfty] updateScore', error);
+      throw new Error(error.message);
+    }
+    if (!data?.length) {
+      const msg = 'La base de datos no permitió guardar el golpe (0 filas actualizadas; revisa las políticas RLS de «scores»).';
+      console.error('[Golfty] updateScore', msg, scoreId);
+      throw new Error(msg);
+    }
   }
 
+  /** Cambia el estado de la partida y verifica que la fila realmente se actualizó. */
   async setStatus(roundId: string, status: Round['status']): Promise<void> {
-    const { error } = await this.db.from('rounds').update({ status }).eq('id', roundId);
-    if (error) throw new Error(error.message);
+    // Por si la columna tuviera un CHECK/enum con otro nombre para «terminada».
+    const candidates: string[] = status === 'completed' ? ['completed', 'finished'] : [status];
+    let last = 'No se pudo actualizar el estado de la partida.';
+    for (const st of candidates) {
+      const { data, error } = await this.db.from('rounds').update({ status: st }).eq('id', roundId).select('id, status');
+      if (error) {
+        console.error('[Golfty] setStatus', st, error);
+        last = error.message;
+        if (error.code === '23514' || error.code === '22P02') continue; // valor no admitido: probar el siguiente
+        throw new Error(error.message);
+      }
+      if (!data?.length) {
+        const msg = 'La base de datos no permitió cerrar la partida (0 filas actualizadas; falta una política RLS de UPDATE en «rounds»).';
+        console.error('[Golfty] setStatus', msg, roundId);
+        throw new Error(msg);
+      }
+      return;
+    }
+    throw new Error(last);
   }
 
   /** Borra scores, jugadores y ronda (no depende de ON DELETE CASCADE). */
