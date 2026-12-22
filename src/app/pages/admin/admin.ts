@@ -10,7 +10,9 @@ interface HoleDraft {
   id?: string;
   hole_number: number;
   par: number | null;
+  /** Índice general, o de caballeros si `separateSex`. */
   handicap_index: number | null;
+  handicap_women: number | null;
   distances: TeeNumbers;
   tee_lat: number | null;
   tee_lng: number | null;
@@ -27,6 +29,8 @@ interface Draft {
   country: string;
   holes_count: 9 | 18;
   is_published: boolean;
+  /** Índices de dificultad distintos para caballeros y damas. */
+  separateSex: boolean;
   cr: TeeNumbers;
   slope: TeeNumbers;
   holes: HoleDraft[];
@@ -83,8 +87,16 @@ export class Admin implements OnInit {
   /** Importación válida a la espera de que el usuario confirme (duplicado / sobrescritura). */
   readonly importPending = signal<ImportPreview | null>(null);
 
+  readonly sexSupported = signal(false);
+
   ngOnInit(): void {
     void this.load();
+    void this.svc.supportsSexIndex().then((ok) => this.sexSupported.set(ok));
+  }
+
+  onSexToggle(d: Draft, on: boolean): void {
+    d.separateSex = on;
+    if (on) d.holes.forEach((h) => (h.handicap_women ??= h.handicap_index)); // punto de partida editable
   }
 
   async load(): Promise<void> {
@@ -115,6 +127,7 @@ export class Admin implements OnInit {
       country: 'España',
       holes_count: 18,
       is_published: false,
+      separateSex: false,
       cr: emptyTees(),
       slope: emptyTees(),
       holes: this.generateHoles(18),
@@ -141,6 +154,7 @@ export class Admin implements OnInit {
         country: c.country ?? '',
         holes_count: c.holes_count,
         is_published: c.is_published,
+        separateSex: holes.some((h) => h.handicap_index_women != null),
         cr: pick('cr'),
         slope: pick('slope'),
         holes: holes.length
@@ -148,7 +162,8 @@ export class Admin implements OnInit {
               id: h.id,
               hole_number: h.hole_number,
               par: h.par,
-              handicap_index: h.handicap_index,
+              handicap_index: h.handicap_index_men ?? h.handicap_index,
+              handicap_women: h.handicap_index_women ?? null,
               distances: {
                 white: h.distance_white,
                 yellow: h.distance_yellow,
@@ -296,6 +311,9 @@ export class Admin implements OnInit {
     text('Ciudad', d.city, data.city);
     text('Provincia', d.province, data.province);
     text('País', d.country, data.country);
+    if (d.separateSex !== data.separate_sex) {
+      out.push(`Índices por sexo: ${d.separateSex ? 'distintos' : 'único'} → ${data.separate_sex ? 'distintos (caballeros/damas)' : 'único'}`);
+    }
     if (d.holes_count !== data.holes_count) out.push(`Número de hoyos: ${d.holes_count} → ${data.holes_count}`);
 
     for (const t of TEES) {
@@ -316,7 +334,8 @@ export class Admin implements OnInit {
         continue;
       }
       const dPar = prev.par !== h.par;
-      const dHcp = prev.handicap_index !== h.handicap_index;
+      const dHcp =
+        prev.handicap_index !== h.handicap_index || (data.separate_sex && prev.handicap_women !== h.handicap_index_women);
       const dDist = TEES.some((t) => prev.distances[t] !== h.distances[t]);
       if (dPar) par++;
       if (dHcp) hcp++;
@@ -336,6 +355,7 @@ export class Admin implements OnInit {
     if (data.province) d.province = data.province;
     if (data.country) d.country = data.country;
     d.holes_count = data.holes_count;
+    d.separateSex = data.separate_sex;
     d.cr = { ...data.cr };
     d.slope = { ...data.slope };
     // Conserva id, GPS y plano de los hoyos ya guardados (se actualizan al guardar).
@@ -346,6 +366,7 @@ export class Admin implements OnInit {
         hole_number: h.hole_number,
         par: h.par,
         handicap_index: h.handicap_index,
+        handicap_women: h.handicap_index_women,
         distances: { ...h.distances },
         tee_lat: prev?.tee_lat ?? null,
         tee_lng: prev?.tee_lng ?? null,
@@ -383,6 +404,7 @@ export class Admin implements OnInit {
       hole_number: i + 1,
       par: 4,
       handicap_index: count === 9 ? 2 * i + 1 : i + 1,
+      handicap_women: null,
       distances: emptyTees(),
       tee_lat: null,
       tee_lng: null,
@@ -394,7 +416,11 @@ export class Admin implements OnInit {
 
   private validate(d: Draft): string | null {
     if (!d.name.trim()) return 'El nombre del campo es obligatorio.';
+    if (d.separateSex && !this.sexSupported()) {
+      return 'La base de datos aún no tiene las columnas handicap_index_men / handicap_index_women. Ejecuta la migración SQL o desactiva «índices distintos por sexo».';
+    }
     const seen = new Set<number>();
+    const seenW = new Set<number>();
     for (const h of d.holes) {
       const n = h.hole_number;
       if (h.par == null || !Number.isInteger(h.par) || h.par < 3 || h.par > 6) return `Hoyo ${n}: el par debe estar entre 3 y 6.`;
@@ -402,6 +428,12 @@ export class Admin implements OnInit {
       if (hcp == null || !Number.isInteger(hcp) || hcp < 1 || hcp > 18) return `Hoyo ${n}: el hándicap debe estar entre 1 y 18.`;
       if (seen.has(hcp)) return `Hoyo ${n}: el hándicap ${hcp} está repetido.`;
       seen.add(hcp);
+      if (d.separateSex) {
+        const w = h.handicap_women;
+        if (w == null || !Number.isInteger(w) || w < 1 || w > 18) return `Hoyo ${n}: el hándicap de damas debe estar entre 1 y 18.`;
+        if (seenW.has(w)) return `Hoyo ${n}: el hándicap de damas ${w} está repetido.`;
+        seenW.add(w);
+      }
       for (const t of TEES) {
         const v = h.distances[t];
         if (v != null && v < 0) return `Hoyo ${n}: la distancia (${TEE_LABEL[t]}) no puede ser negativa.`;
@@ -463,6 +495,13 @@ export class Admin implements OnInit {
         hole_number: h.hole_number,
         par: h.par as number,
         handicap_index: h.handicap_index as number,
+        // Solo se envían si las columnas existen: así no se rompe el INSERT/UPDATE actual.
+        ...(this.sexSupported()
+          ? {
+              handicap_index_men: d.separateSex ? h.handicap_index : null,
+              handicap_index_women: d.separateSex ? h.handicap_women : null,
+            }
+          : {}),
         distance_white: h.distances.white,
         distance_yellow: h.distances.yellow,
         distance_blue: h.distances.blue,

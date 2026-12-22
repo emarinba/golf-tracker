@@ -22,20 +22,20 @@
       <table>
         <thead>
           <tr>
-            <th>Hoyo</th><th>Par</th><th>Hcp</th>
+            <th>Hoyo</th><th>Par</th>@if (hasSex()) { <th>Hcp H</th><th>Hcp D</th> } @else { <th>Hcp</th> }
             @for (t of tees; track t) { <th><span class="dot" [class]="'dot ' + t"></span><span class="sr">{{ teeLabel[t] }}</span></th> }
           </tr>
         </thead>
         <tbody>
           @for (h of holes(); track h.id) {
             <tr>
-              <th scope="row">{{ h.hole_number }}</th><td>{{ h.par }}</td><td>{{ h.handicap_index }}</td>
+              <th scope="row">{{ h.hole_number }}</th><td>{{ h.par }}</td>@if (hasSex()) { <td>{{ h.handicap_index_men ?? h.handicap_index }}</td><td>{{ h.handicap_index_women ?? h.handicap_index }}</td> } @else { <td>{{ h.handicap_index }}</td> }
               @for (t of tees; track t) { <td>{{ distance(h, t) ?? '–' }}</td> }
             </tr>
           }
         </tbody>
         <tfoot>
-          <tr><th>Total</th><td>{{ parSum() }}</td><td></td><td [attr.colspan]="tees.length"></td></tr>
+          <tr><th>Total</th><td>{{ parSum() }}</td><td></td>@if (hasSex()) { <td></td> }<td [attr.colspan]="tees.length"></td></tr>
         </tfoot>
       </table>
     </div>

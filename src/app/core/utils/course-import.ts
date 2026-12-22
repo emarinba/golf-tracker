@@ -5,7 +5,10 @@ type TeeNumbers = Record<TeeColor, number | null>;
 export interface ImportedHole {
   hole_number: number;
   par: number;
+  /** Índice general (o de caballeros si hay distinción). */
   handicap_index: number;
+  /** Índice de damas; null si el campo no distingue por sexo. */
+  handicap_index_women: number | null;
   distances: TeeNumbers;
 }
 
@@ -15,6 +18,8 @@ export interface ImportedCourse {
   province: string;
   country: string;
   holes_count: 9 | 18;
+  /** true si los hoyos traen handicap_index_women. */
+  separate_sex: boolean;
   cr: TeeNumbers;
   slope: TeeNumbers;
   holes: ImportedHole[];
@@ -59,6 +64,7 @@ Reglas:
 - "holes" debe tener exactamente 9 o 18 objetos, con hole_number consecutivo desde 1 (1..9 o 1..18), sin repetir ni saltarte ninguno.
 - "par": número entero entre 3 y 6.
 - "handicap_index": número entero entre 1 y 18 (el índice de hándicap / "stroke index" de la tarjeta), sin repetir entre hoyos.
+- Si la tarjeta tiene índices de hándicap DISTINTOS para caballeros y damas, añade en cada hoyo "handicap_index_men" y "handicap_index_women" (enteros de 1 a 18, sin repetir dentro de cada categoría, y en TODOS los hoyos) y pon en "handicap_index" el mismo valor que "handicap_index_men". Si solo hay un índice, devuelve únicamente "handicap_index" y NO incluyas "handicap_index_men" ni "handicap_index_women".
 - Distancias en METROS. Si la tarjeta está en yardas, conviértelas (1 yarda = 0,9144 m) y redondea al entero.
 - "cr" (Course Rating) y "slope" (Slope Rating) por barras: white = blancas, yellow = amarillas, blue = azules, red = rojas. Si una barra no existe o no tienes sus datos, pon "cr": null y "slope": null (ambos a la vez). El slope va de 55 a 155.
 - Si no hay distancia de una barra en algún hoyo, pon null en ese campo.
@@ -94,6 +100,8 @@ export function exampleCourseJson(): string {
       hole_number: i + 1,
       par,
       handicap_index: hcp[i],
+      handicap_index_men: hcp[i],
+      handicap_index_women: ((hcp[i] + 3) % 18) + 1,
       distance_white: white,
       distance_yellow: white - 15,
       distance_blue: white - 35,
@@ -205,6 +213,8 @@ export function parseCourseJson(raw: string): ImportResult {
 
     const seenNum = new Set<number>();
     const seenHcp = new Map<number, number>();
+    const seenWomen = new Map<number, number>();
+    let womenCount = 0;
     rawHoles.forEach((rh, i) => {
       const label = `Hoyo #${i + 1} de la lista`;
       if (!isObj(rh)) {
@@ -222,7 +232,19 @@ export function parseCourseJson(raw: string): ImportResult {
 
       const par = toNum(rh['par']);
       if (typeof par !== 'number' || !Number.isInteger(par) || par < 3 || par > 6) errors.push(`Hoyo ${n}: "par" debe ser un entero entre 3 y 6.`);
-      const hcp = toNum(rh['handicap_index']);
+      // Caballeros: handicap_index_men si viene; si no, handicap_index (índice único).
+      const hMen = toNum(rh['handicap_index_men']);
+      const hGen = toNum(rh['handicap_index']);
+      if (hMen === undefined) errors.push(`Hoyo ${n}: "handicap_index_men" no es un número.`);
+      const hcp = typeof hMen === 'number' ? hMen : hGen;
+      const hW = toNum(rh['handicap_index_women']);
+      if (hW === undefined) errors.push(`Hoyo ${n}: "handicap_index_women" no es un número.`);
+      else if (hW !== null) {
+        if (!Number.isInteger(hW) || hW < 1 || hW > 18) errors.push(`Hoyo ${n}: "handicap_index_women" debe ser un entero entre 1 y 18.`);
+        else if (seenWomen.has(hW)) errors.push(`Hoyo ${n}: el hándicap de damas ${hW} ya lo tiene el hoyo ${seenWomen.get(hW)}.`);
+        else seenWomen.set(hW, n);
+        womenCount++;
+      }
       if (typeof hcp !== 'number' || !Number.isInteger(hcp) || hcp < 1 || hcp > 18) {
         errors.push(`Hoyo ${n}: "handicap_index" debe ser un entero entre 1 y 18.`);
       } else if (seenHcp.has(hcp)) {
@@ -236,9 +258,13 @@ export function parseCourseJson(raw: string): ImportResult {
         else distances[t] = d === null ? null : Math.round(d);
       }
       if (typeof par === 'number' && typeof hcp === 'number') {
-        holes.push({ hole_number: n, par, handicap_index: hcp, distances });
+        holes.push({ hole_number: n, par, handicap_index: hcp, handicap_index_women: typeof hW === 'number' ? hW : null, distances });
       }
     });
+
+    if (womenCount > 0 && womenCount < rawHoles.length) {
+      errors.push('"handicap_index_women" debe venir en todos los hoyos o en ninguno.');
+    }
 
     if (count) {
       for (let k = 1; k <= count; k++) if (!seenNum.has(k)) errors.push(`Falta el hoyo ${k}.`);
@@ -256,6 +282,7 @@ export function parseCourseJson(raw: string): ImportResult {
       province: str(obj['province']),
       country: str(obj['country']),
       holes_count: count,
+      separate_sex: holes.some((h) => h.handicap_index_women !== null),
       cr,
       slope,
       holes,

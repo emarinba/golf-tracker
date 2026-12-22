@@ -103,6 +103,14 @@
       <label class="check"><input type="checkbox" [(ngModel)]="d.is_published" /> Publicado</label>
     </div>
 
+    <label class="check">
+      <input type="checkbox" [ngModel]="d.separateSex" (ngModelChange)="onSexToggle(d, $event)" />
+      Índices de hándicap distintos para caballeros y damas
+    </label>
+    @if (d.separateSex && !sexSupported()) {
+      <p class="hint warn">Faltan las columnas en la base de datos: ejecuta la migración SQL antes de guardar.</p>
+    }
+
     <h3>CR / Slope por barras</h3>
     <div class="tees">
       @for (t of tees; track t) {
@@ -130,7 +138,10 @@
           <header><span class="num">{{ h.hole_number }}</span></header>
           <div class="fields">
             <label>Par <input type="number" min="3" max="6" inputmode="numeric" [(ngModel)]="h.par" /></label>
-            <label>Hcp <input type="number" min="1" max="18" inputmode="numeric" [(ngModel)]="h.handicap_index" /></label>
+            <label>{{ d.separateSex ? 'Hcp H' : 'Hcp' }} <input type="number" min="1" max="18" inputmode="numeric" [(ngModel)]="h.handicap_index" /></label>
+            @if (d.separateSex) {
+              <label>Hcp D <input type="number" min="1" max="18" inputmode="numeric" [(ngModel)]="h.handicap_women" /></label>
+            }
             @for (t of tees; track t) {
               <label>
                 <span><span class="dot" [class]="'dot ' + t"></span>{{ teeLabel[t] }}</span>

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { CoursesService } from '../../core/services/courses.service';
 
@@ -20,6 +20,7 @@ export class Courses implements OnInit {
   readonly selected = signal<Course | null>(null);
   readonly holes = signal<Hole[]>([]);
   readonly holesLoading = signal(false);
+  readonly hasSex = computed(() => this.holes().some((h) => h.handicap_index_women != null));
   readonly holesError = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {

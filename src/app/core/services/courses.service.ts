@@ -46,6 +46,16 @@ export class CoursesService {
     if (c.error) throw new Error(c.error.message);
   }
 
+  private sexColumns?: Promise<boolean>;
+
+  /** ¿Existen en BD handicap_index_men / handicap_index_women? (migración opcional). */
+  supportsSexIndex(): Promise<boolean> {
+    this.sexColumns ??= Promise.resolve(
+      this.db.from('holes').select('handicap_index_men, handicap_index_women').limit(1),
+    ).then((r) => !r.error);
+    return this.sexColumns;
+  }
+
   async getHoles(courseId: string): Promise<Hole[]> {
     return unwrap(await this.db.from('holes').select('*').eq('course_id', courseId).order('hole_number'));
   }

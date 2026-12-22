@@ -96,3 +96,21 @@ export function totalsOf(rows: HoleResult[]): Totals {
   t.toPar = t.gross - parPlayed;
   return t;
 }
+
+export type Sex = 'men' | 'women';
+
+export interface HoleIndexes {
+  handicap_index: number;
+  handicap_index_men?: number | null;
+  handicap_index_women?: number | null;
+}
+
+/** Índice de dificultad del hoyo para esa categoría; cae al índice único si no hay distinción. */
+export function holeIndexFor(h: HoleIndexes, sex: Sex): number {
+  return sex === 'women' ? (h.handicap_index_women ?? h.handicap_index) : (h.handicap_index_men ?? h.handicap_index);
+}
+
+/** ¿El campo tiene índices distintos para damas? */
+export function hasSexIndexes(holes: HoleIndexes[]): boolean {
+  return holes.some((h) => h.handicap_index_women != null);
+}

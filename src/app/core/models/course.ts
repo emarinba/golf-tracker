@@ -29,7 +29,11 @@ export interface Hole extends Record<DistanceKey, number | null> {
   course_id: string;
   hole_number: number;
   par: number;
+  /** Índice general (o de caballeros si el campo distingue por sexo). */
   handicap_index: number;
+  /** Opcionales: solo existen si se ejecutó la migración de índices por sexo. */
+  handicap_index_men?: number | null;
+  handicap_index_women?: number | null;
   tee_lat: number | null;
   tee_lng: number | null;
   green_lat: number | null;

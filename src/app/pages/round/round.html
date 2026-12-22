@@ -104,6 +104,16 @@
             }
           </div>
 
+          @if (setupHasSex()) {
+            <div class="group">
+              <span class="lbl">Categoría (índices de los hoyos)</span>
+              <div class="seg">
+                <button type="button" [class.on]="sex() === 'men'" (click)="setSex('men')">Caballeros</button>
+                <button type="button" [class.on]="sex() === 'women'" (click)="setSex('women')">Damas</button>
+              </div>
+            </div>
+          }
+
           <label>
             Hándicap exacto
             <input type="number" step="0.1" inputmode="decimal" [ngModel]="hcp()" (ngModelChange)="setHcp($event)" />
@@ -129,7 +139,7 @@
                 @for (h of setupPlayed(); track h.hole_number) {
                   <div class="pv" [class.manual]="setupOverrides()[h.hole_number] !== undefined">
                     <span class="n">{{ h.hole_number }}</span>
-                    <span class="meta">Par {{ h.par }} · Hcp {{ h.handicap_index }}</span>
+                    <span class="meta">Par {{ h.par }} · Hcp {{ setupIdx(h) }}</span>
                     <span class="st">{{ starLabel(setupExtra(h.hole_number)) }}</span>
                     <span class="ctl">
                       <button type="button" (click)="adjustSetup(h.hole_number, -1)" aria-label="Quitar golpe de ventaja">−</button>
@@ -188,7 +198,7 @@
         <section class="hole">
           <header>
             <h2>Hoyo {{ cur.hole.hole_number }} <span class="hstars" [attr.aria-label]="cur.score.extra_strokes + ' golpes de ventaja'">{{ starLabel(cur.score.extra_strokes) }}</span></h2>
-            <span class="facts">Par {{ cur.hole.par }} · Hcp {{ cur.hole.handicap_index }}@if (distance(cur.hole) !== null) { · {{ distance(cur.hole) }} m }</span>
+            <span class="facts">Par {{ cur.hole.par }} · Hcp {{ idxOf(cur.hole) }}@if (distance(cur.hole) !== null) { · {{ distance(cur.hole) }} m }</span>
           </header>
 
           <div class="stepper">
@@ -250,7 +260,7 @@
               <tr [class.cur]="i === idx()" (click)="goto(i)">
                 <th scope="row">{{ r.hole.hole_number }}</th>
                 <td>{{ r.hole.par }}</td>
-                <td>{{ r.hole.handicap_index }}</td>
+                <td>{{ idxOf(r.hole) }}</td>
                 <td>{{ starText(r.score.extra_strokes) }}</td>
                 <td [class.struck]="r.score.picked_up">{{ r.score.picked_up ? '✕' : (r.score.strokes ?? '') }}</td>
                 <td>{{ r.score.putts ?? '' }}</td>

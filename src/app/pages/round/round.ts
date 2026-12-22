@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
-import { playingHandicap, strokeAllocation, totalsOf } from '../../core/utils/golf';
+import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, strokeAllocation, totalsOf } from '../../core/utils/golf';
 import { AuthService } from '../../core/services/auth.service';
 import { CoursesService } from '../../core/services/courses.service';
 import { RoundsService } from '../../core/services/rounds.service';
@@ -51,6 +51,8 @@ export class Round implements OnInit, OnDestroy {
   readonly mode = signal<9 | 18>(18);
   readonly nine = signal<'front' | 'back'>('front');
   readonly hcp = signal<number | null>(null);
+  /** Categoría para el índice de dificultad de los hoyos (solo si el campo distingue). */
+  readonly sex = signal<Sex>('men');
   readonly setupHoles = signal<Hole[]>([]);
   readonly setupLoading = signal(false);
   /** Ajustes manuales de golpes extra antes de empezar (hole_number → estrellas). */
@@ -85,8 +87,14 @@ export class Round implements OnInit, OnDestroy {
 
   readonly setupAuto = computed(() => {
     const ph = this.previewPH();
-    return ph == null ? new Map<number, number>() : strokeAllocation(this.setupPlayed(), ph);
+    return ph == null
+      ? new Map<number, number>()
+      : strokeAllocation(
+          this.setupPlayed().map((h) => ({ hole_number: h.hole_number, handicap_index: this.setupIdx(h) })),
+          ph,
+        );
   });
+  readonly setupHasSex = computed(() => hasSexIndexes(this.setupHoles()));
 
   // ---- Partida ----
   readonly round = signal<RoundModel | null>(null);
@@ -94,6 +102,8 @@ export class Round implements OnInit, OnDestroy {
   readonly holes = signal<Hole[]>([]);
   readonly scores = signal<Score[]>([]);
   readonly idx = signal(0);
+  /** Categoría usada en esta partida (se recuerda en el navegador; no hay columna en BD). */
+  readonly playSex = signal<Sex>('men');
   readonly saveState = signal<'idle' | 'saving' | 'error'>('idle');
 
   readonly rows = computed(() => {
@@ -147,6 +157,8 @@ export class Round implements OnInit, OnDestroy {
     const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
     this.hcp.set(Number.isFinite(n) ? n : null);
     this.setupOverrides.set({});
+    const g = String(this.auth.profile()?.['sex'] ?? this.auth.profile()?.['gender'] ?? '').toLowerCase();
+    this.sex.set(/^(f|w|mujer|dama|woman|female|women)/.test(g) ? 'women' : 'men');
     this.view.set('setup');
     if (this.courses().length === 0) {
       try {
@@ -190,6 +202,16 @@ export class Round implements OnInit, OnDestroy {
     this.setupOverrides.set({});
   }
 
+  setSex(s: Sex): void {
+    this.sex.set(s);
+    this.setupOverrides.set({});
+  }
+
+  /** Índice de dificultad del hoyo según la categoría elegida (con fallback al índice único). */
+  setupIdx(h: Hole): number {
+    return holeIndexFor(h, this.sex());
+  }
+
   setHcp(v: number | null): void {
     this.hcp.set(v);
     this.setupOverrides.set({});
@@ -227,7 +249,11 @@ export class Round implements OnInit, OnDestroy {
     this.error.set(null);
     this.starting.set(true);
     try {
-      const extra = strokeAllocation(played, ph);
+      const sex = this.setupHasSex() ? this.sex() : 'men';
+      const extra = strokeAllocation(
+        played.map((h) => ({ hole_number: h.hole_number, handicap_index: holeIndexFor(h, sex) })),
+        ph,
+      );
       const detail = await this.roundsSvc.createRound({
         userId: uid,
         courseId: c.id,
@@ -237,6 +263,8 @@ export class Round implements OnInit, OnDestroy {
         playingHandicap: ph,
         holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: this.setupOverrides()[h.hole_number] ?? extra.get(h.hole_number) ?? 0 })),
       });
+      this.storeSex(detail.round.id, sex);
+      this.playSex.set(sex);
       this.enterPlay({ ...detail.round, courses: c }, detail.player, played, detail.scores);
     } catch (e) {
       this.error.set(this.msg(e));
@@ -253,6 +281,7 @@ export class Round implements OnInit, OnDestroy {
       const all = await this.coursesSvc.getHoles(detail.round.course_id);
       const nums = new Set(detail.scores.map((s) => s.hole_number));
       const played = all.filter((h) => nums.has(h.hole_number)).sort((a, b) => a.hole_number - b.hole_number);
+      this.playSex.set(this.loadSex(detail.round.id));
       this.enterPlay(detail.round, detail.player, played, detail.scores);
       // primer hoyo sin completar
       const rows = this.rows();
@@ -337,18 +366,45 @@ export class Round implements OnInit, OnDestroy {
   resetStars(s: Score): void {
     const ph = this.player()?.playing_handicap;
     if (ph == null) return;
-    const auto = strokeAllocation(this.holes(), ph).get(s.hole_number) ?? 0;
+    const auto = this.autoAllocation(ph).get(s.hole_number) ?? 0;
     this.patch(s, { extra_strokes: auto });
   }
 
   autoStars(s: Score): number {
     const ph = this.player()?.playing_handicap;
-    return ph == null ? 0 : (strokeAllocation(this.holes(), ph).get(s.hole_number) ?? 0);
+    return ph == null ? 0 : (this.autoAllocation(ph).get(s.hole_number) ?? 0);
   }
 
   points(par: number, s: Score): number {
     if (s.picked_up || s.strokes == null) return 0;
     return Math.max(0, 2 + par + s.extra_strokes - s.strokes);
+  }
+
+  idxOf(h: Hole): number {
+    return holeIndexFor(h, this.playSex());
+  }
+
+  private autoAllocation(ph: number): Map<number, number> {
+    return strokeAllocation(
+      this.holes().map((h) => ({ hole_number: h.hole_number, handicap_index: this.idxOf(h) })),
+      ph,
+    );
+  }
+
+  private storeSex(roundId: string, sex: Sex): void {
+    try {
+      localStorage.setItem(`golfty.sex.${roundId}`, sex);
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }
+
+  private loadSex(roundId: string): Sex {
+    try {
+      return localStorage.getItem(`golfty.sex.${roundId}`) === 'women' ? 'women' : 'men';
+    } catch {
+      return 'men';
+    }
   }
 
   starText(n: number): string {
