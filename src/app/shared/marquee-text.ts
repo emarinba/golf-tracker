@@ -22,23 +22,24 @@ const MIN_SECONDS = 6;
   selector: 'app-marquee',
   template: `
     <span class="win" [attr.aria-label]="text()">
-      <span class="measure" #measure aria-hidden="true">{{ text() }}</span>
-      <span class="track" [class.run]="run()" [style.--dur]="dur() + 's'">
-        <span class="seg">{{ text() }}</span>
-        @if (run()) { <span class="seg" aria-hidden="true">{{ text() }}</span> }
-      </span>
+      <span class="base" #base [class.hide]="run()">{{ text() }}</span>
+      @if (run()) {
+        <span class="track" aria-hidden="true" [style.--dur]="dur() + 's'">
+          <span class="seg">{{ text() }}</span>
+          <span class="seg">{{ text() }}</span>
+        </span>
+      }
     </span>
   `,
   styles: `
     :host { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
     .win { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
-    .measure { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; white-space: nowrap; }
-    .track { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .seg { display: inline-block; flex: 0 0 auto; white-space: nowrap; }
-    .track.run { display: inline-flex; width: max-content; overflow: visible; animation: marquee var(--dur, 10s) linear infinite; will-change: transform; }
-    .track.run .seg { padding-right: 2.5rem; }
+    .base { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .base.hide { visibility: hidden; }
+    .track { position: absolute; left: 0; top: 0; display: inline-flex; width: max-content; animation: marquee var(--dur, 10s) linear infinite; will-change: transform; }
+    .seg { flex: 0 0 auto; white-space: nowrap; padding-right: 2.5rem; }
     @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-    @media (prefers-reduced-motion: reduce) { .track.run { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .track { animation: none; } }
   `,
 })
 export class MarqueeText {
@@ -47,23 +48,21 @@ export class MarqueeText {
   readonly dur = signal(10);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly measurer = viewChild<ElementRef<HTMLElement>>('measure');
+  private readonly base = viewChild<ElementRef<HTMLElement>>('base');
 
   constructor() {
-    // Tras el primer pintado y cada vez que cambia el texto o aparece el medidor.
     afterNextRender(() => {
       this.schedule();
       void document.fonts?.ready.then(() => this.update());
     });
     effect((onCleanup) => {
-      const m = this.measurer()?.nativeElement;
+      const b = this.base()?.nativeElement;
       this.text();
-      if (!m) return;
+      if (!b) return;
       this.schedule();
       if (typeof ResizeObserver === 'undefined') return;
       const ro = new ResizeObserver(() => this.update());
       ro.observe(this.host);
-      ro.observe(m); // si cambia la fuente o el texto, cambia el medidor
       onCleanup(() => ro.disconnect());
     });
   }
@@ -74,13 +73,16 @@ export class MarqueeText {
   }
 
   private update(): void {
-    const m = this.measurer()?.nativeElement;
-    if (!m) return;
-    const textW = m.getBoundingClientRect().width;
-    const boxW = this.host.getBoundingClientRect().width;
-    if (!boxW || !textW) return; // aún sin layout
+    const b = this.base()?.nativeElement;
+    if (!b) return;
+    const textW = b.scrollWidth; // ancho real del texto aunque esté recortado
+    const boxW = b.clientWidth;
+    if (!textW || !boxW) {
+      this.run.set(false); // sin medida fiable: texto normal visible
+      return;
+    }
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.dur.set(Math.max(MIN_SECONDS, (textW + 40) / SPEED)); // 40 px ≈ 2,5 rem de hueco
-    this.run.set(textW > boxW + 0.5 && !reduce);
+    this.run.set(textW > boxW + 1 && !reduce);
   }
 }
