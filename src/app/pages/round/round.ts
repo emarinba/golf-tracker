@@ -9,6 +9,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { UiService } from '../../core/services/ui.service';
 import { RoundStatsService } from '../../core/services/round-stats.service';
 import { CardTable } from '../../shared/card-table';
+import { MarqueeText } from '../../shared/marquee-text';
 import { RoundCard } from '../../shared/round-card';
 import { CardCol, RoundStats, buildCard, roundTitle } from '../../core/utils/round-stats';
 import { CoursesService } from '../../core/services/courses.service';
@@ -37,7 +38,7 @@ const SWIPE_RATIO = 1.5;
 
 @Component({
   selector: 'app-round',
-  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, CardTable, RoundCard],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet, CardTable, RoundCard, MarqueeText],
   templateUrl: './round.html',
   styleUrl: './round.scss',
 })

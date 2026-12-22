@@ -39,7 +39,7 @@
             @for (r of inProgress(); track r.id) {
               <li class="item live rtap" role="button" tabindex="0" (click)="resume(r)" (keydown.enter)="resume(r)">
                 <div class="info">
-                  <strong>{{ courseName(r) }}</strong>
+                  <strong><app-marquee [text]="courseName(r)" /></strong>
                   @if (stats()[r.id]; as st) {
                     <span class="prog2"><b>{{ st.done }}/{{ st.total }} hoyos</b> · Quedan {{ st.total - st.done }} · {{ r.created_at | date: 'dd/MM' }}</span>
                     <span class="bar2"><i [style.width.%]="st.total ? (st.done / st.total) * 100 : 0"></i></span>
@@ -208,7 +208,7 @@
         <div class="phead">
           <button type="button" class="back" (click)="backToList()">← Partidas</button>
           <div class="ptitle">
-            <strong>{{ round() ? courseName(round()!) : 'Partida' }}</strong>
+            <strong><app-marquee [text]="round() ? courseName(round()!) : 'Partida'" /></strong>
             <span>{{ player() ? teeLabel[player()!.tee_color] : '' }} · Hcp juego {{ player()?.playing_handicap }}@if (round()?.status === 'completed') { · Terminada }</span>
           </div>
           @if (saveState() === 'error') { <span class="save err" role="alert">Sin guardar</span> }

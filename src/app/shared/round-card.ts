@@ -5,16 +5,17 @@ import { Round } from '../core/models/round';
 import { UiService } from '../core/services/ui.service';
 import { RoundStats, roundTitle } from '../core/utils/round-stats';
 import { CardTable } from './card-table';
+import { MarqueeText } from './marquee-text';
 
 /** Ficha compacta de una partida finalizada: resumen arriba y tarjeta de golf desplegable. */
 @Component({
   selector: 'app-round-card',
-  imports: [DatePipe, CardTable],
+  imports: [DatePipe, CardTable, MarqueeText],
   template: `
     <div class="rcard" [class.open]="open()">
       <div class="rhead" role="button" tabindex="0" [attr.aria-expanded]="open()" (click)="toggle.emit()" (keydown.enter)="toggle.emit()">
         <div class="info">
-          <strong [title]="title()">{{ title() }}</strong>
+          <strong><app-marquee [text]="title()" /></strong>
           <span class="sub">{{ round().created_at | date: 'dd/MM/yyyy' }} · {{ tee() }} · {{ round().holes_played }} hoyos</span>
           @if (stats(); as st) {
             <span class="chips">
