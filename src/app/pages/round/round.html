@@ -206,7 +206,8 @@
         @if (current(); as cur) {
           <section
             class="hole"
-            (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()"
+            [style.transform]="'translate3d(' + dragX() + 'px,0,0)'" [style.opacity]="dragOpacity()" [class.dragging]="dragging()"
+            (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()"
           >
             <header>
               <div class="hno"><span>Hoyo</span><strong>{{ cur.hole.hole_number }}</strong></div>
@@ -224,9 +225,7 @@
                 <output class="starval">{{ starLabel(cur.score.extra_strokes) }}</output>
                 <button type="button" class="step sm" (click)="adjustStars(cur.score, 1)" aria-label="Añadir golpe de ventaja">+</button>
               </span>
-              @if (cur.score.extra_strokes !== autoStars(cur.score)) {
-                <button type="button" class="link" (click)="resetStars(cur.score)">Restablecer ({{ starLabel(autoStars(cur.score)) }})</button>
-              }
+              <button type="button" class="link" [style.visibility]="cur.score.extra_strokes !== autoStars(cur.score) ? 'visible' : 'hidden'" (click)="resetStars(cur.score)">Restablecer ({{ starLabel(autoStars(cur.score)) }})</button>
             </div>
 
             <div class="stepper">
@@ -236,7 +235,7 @@
                 <output class="val" [class.struck]="cur.score.picked_up" [class.empty]="cur.score.strokes === null && !cur.score.picked_up">
                   {{ cur.score.picked_up ? '✕' : (cur.score.strokes ?? '—') }}
                 </output>
-                @if (cur.score.strokes === null && !cur.score.picked_up) { <span class="hintpar">Toca + para poner el Par ({{ cur.hole.par }})</span> }
+                <span class="hintpar" [class.set]="cur.score.strokes !== null || cur.score.picked_up">{{ resultLabel(cur.hole.par, cur.score) }}</span>
               </div>
               <button type="button" class="step" (click)="incStrokes(cur.score, cur.hole.par)" aria-label="Más golpes">+</button>
             </div>
@@ -250,9 +249,7 @@
               <button type="button" class="btn small ghost" [class.active]="cur.score.picked_up" (click)="togglePickedUp(cur.score)">
                 {{ cur.score.picked_up ? '✕ Recogida (quitar)' : 'Recoger bola' }}
               </button>
-              @if (cur.score.strokes !== null) {
-                <button type="button" class="btn small ghost" (click)="clearStrokes(cur.score)">Borrar golpes</button>
-              }
+              <button type="button" class="btn small ghost" [style.visibility]="cur.score.strokes !== null ? 'visible' : 'hidden'" (click)="clearStrokes(cur.score)">Borrar golpes</button>
             </div>
 
             <div class="nav">

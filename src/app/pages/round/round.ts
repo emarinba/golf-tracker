@@ -424,32 +424,115 @@ export class Round implements OnInit, OnDestroy {
     return t ? h[`distance_${t}` as const] : null;
   }
 
-  goto(i: number): void {
-    this.idx.set(Math.max(0, Math.min(this.rows().length - 1, i)));
-    setTimeout(() => this.host.nativeElement.querySelector('.strip button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }));
+  // ---- Cambio de hoyo animado (botones, tira, tarjeta y swipe) ----
+  /** Desplazamiento horizontal de la tarjeta del hoyo (px) y si sigue al dedo sin transición. */
+  readonly dragX = signal(0);
+  readonly dragging = signal(false);
+  /** Opacidad según lo desplazada que esté la tarjeta. */
+  readonly dragOpacity = computed(() => 1 - Math.min(Math.abs(this.dragX()) / (this.cardWidth() * 1.2), 1) * 0.6);
+  private sliding = false;
+  private queued: number | null = null;
+
+  private cardWidth(): number {
+    return this.host.nativeElement.querySelector<HTMLElement>('.hole')?.offsetWidth || 320;
   }
 
-  // ---- Swipe (solo sobre la tarjeta del hoyo actual) ----
-  private touch: { x: number; y: number } | null = null;
+  private wait(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  /** Cambia de hoyo deslizando: la actual sale por un lado y la nueva entra por el contrario. */
+  goto(i: number): void {
+    const target = Math.max(0, Math.min(this.rows().length - 1, i));
+    if (this.sliding) {
+      this.queued = target;
+      return;
+    }
+    const from = this.idx();
+    if (target === from) {
+      this.dragX.set(0);
+      return;
+    }
+    void this.slideTo(target, target > from ? 1 : -1);
+  }
+
+  private async slideTo(target: number, dir: 1 | -1): Promise<void> {
+    this.sliding = true;
+    const w = this.cardWidth();
+    // 1) sale (desde donde esté, también si venía arrastrada)
+    this.dragging.set(false);
+    this.dragX.set(-dir * w);
+    await this.wait(170);
+    // 2) cambia el contenido fuera de pantalla y la coloca al otro lado sin transición
+    this.dragging.set(true);
+    this.idx.set(target);
+    this.dragX.set(dir * w);
+    await this.wait(40);
+    // 3) entra
+    this.dragging.set(false);
+    this.dragX.set(0);
+    this.host.nativeElement.querySelector('.strip button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    await this.wait(200);
+    this.sliding = false;
+    const q = this.queued;
+    this.queued = null;
+    if (q !== null && q !== this.idx()) this.goto(q);
+  }
+
+  // ---- Arrastre con el dedo (solo sobre la tarjeta del hoyo actual) ----
+  private touch: { x: number; y: number; axis: 'x' | 'y' | null } | null = null;
 
   swipeStart(e: TouchEvent): void {
-    const t = e.touches.length === 1 ? e.touches[0] : null;
-    this.touch = t ? { x: t.clientX, y: t.clientY } : null;
+    const t = e.touches.length === 1 && !this.sliding ? e.touches[0] : null;
+    this.touch = t ? { x: t.clientX, y: t.clientY, axis: null } : null;
+  }
+
+  swipeMove(e: TouchEvent): void {
+    const st = this.touch;
+    const t = e.touches[0];
+    if (!st || !t) return;
+    const dx = t.clientX - st.x;
+    const dy = t.clientY - st.y;
+    if (st.axis === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.axis = Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO ? 'x' : 'y';
+      if (st.axis === 'x') this.dragging.set(true);
+    }
+    if (st.axis !== 'x') return;
+    const blocked = (dx > 0 && this.idx() === 0) || (dx < 0 && this.idx() >= this.rows().length - 1);
+    this.dragX.set(blocked ? dx * 0.25 : dx); // resistencia en los extremos
   }
 
   swipeEnd(e: TouchEvent): void {
-    const start = this.touch;
+    const st = this.touch;
     this.touch = null;
-    const t = e.changedTouches[0];
-    if (!start || !t) return;
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
-    this.goto(this.idx() + (dx < 0 ? 1 : -1));
+    if (!st || st.axis !== 'x') return;
+    const dx = (e.changedTouches[0]?.clientX ?? st.x) - st.x;
+    const next = this.idx() + (dx < 0 ? 1 : -1);
+    const valid = next >= 0 && next < this.rows().length;
+    if (Math.abs(dx) >= SWIPE_MIN && valid) this.goto(next);
+    else {
+      this.dragging.set(false); // vuelve suavemente
+      this.dragX.set(0);
+    }
   }
 
   swipeCancel(): void {
+    if (this.touch?.axis === 'x') {
+      this.dragging.set(false);
+      this.dragX.set(0);
+    }
     this.touch = null;
+  }
+
+  /** Nombre del resultado del hoyo («Par», «Bogey»…), o la ayuda si aún no hay golpes. */
+  resultLabel(par: number, s: Score): string {
+    if (s.picked_up) return 'Recogida';
+    if (s.strokes == null) return `Toca + para poner el Par (${par})`;
+    const d = s.strokes - par;
+    if (s.strokes === 1) return 'Hoyo en uno';
+    if (d <= -3) return 'Albatros';
+    return d === -2 ? 'Eagle' : d === -1 ? 'Birdie' : d === 0 ? 'Par' : d === 1 ? 'Bogey' : d === 2 ? 'Doble bogey' : d === 3 ? 'Triple bogey' : `+${d}`;
   }
 
   /** Los toques dentro de la tarjeta-resumen nunca llegan al swipe del hoyo. */
