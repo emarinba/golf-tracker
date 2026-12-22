@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -24,6 +24,12 @@ export class Auth {
   readonly info = signal<string | null>(
     this.route.snapshot.queryParamMap.get('reason') === 'login' ? 'Inicia sesión para acceder a esa sección.' : null,
   );
+
+  /** Con sesión activa, el perfil vive en /profile. */
+  private readonly toProfile = effect(() => {
+    // Si venía de otra sección (?redirect=), vuelve allí; si no, al perfil.
+    if (this.auth.ready() && this.auth.user()) void this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('redirect') ? this.redirect : '/profile', { replaceUrl: true });
+  });
 
   email = '';
   password = '';
@@ -74,10 +80,5 @@ export class Auth {
       this.error.set('No se pudo iniciar sesión con Google. Inténtalo de nuevo.');
       this.googleLoading.set(false);
     }
-  }
-
-  async signOut(): Promise<void> {
-    const err = await this.auth.signOut();
-    if (err) this.error.set(err);
   }
 }

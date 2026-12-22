@@ -1,6 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
 import { Course, CourseInput, Hole, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { CoursesService } from '../../core/services/courses.service';
 import { ImportedCourse, buildAiPrompt, exampleCourseJson, normalizeName, parseCourseJson } from '../../core/utils/course-import';
@@ -65,9 +64,6 @@ const emptyTees = (): TeeNumbers => ({ white: null, yellow: null, blue: null, re
 })
 export class Admin implements OnInit {
   private readonly svc = inject(CoursesService);
-  private readonly route = inject(ActivatedRoute);
-  /** Hoyo resaltado al llegar desde «Campos» con ?edit=<id>&hole=<n>. */
-  readonly focusHole = signal<number | null>(null);
 
   readonly tees = TEES;
   readonly teeLabel = TEE_LABEL;
@@ -100,21 +96,8 @@ export class Admin implements OnInit {
   readonly sexSupported = signal(false);
 
   ngOnInit(): void {
-    void this.load().then(() => this.openFromQuery());
+    void this.load();
     void this.svc.supportsSexIndex().then((ok) => this.sexSupported.set(ok));
-  }
-
-  /** /admin?edit=<id>[&hole=<n>]: abre el formulario de ese campo ya precargado (y salta al hoyo). */
-  private async openFromQuery(): Promise<void> {
-    const q = this.route.snapshot.queryParamMap;
-    const id = q.get('edit');
-    const course = id ? this.courses().find((c) => c.id === id) : undefined;
-    if (!course) return;
-    await this.edit(course);
-    const hole = Number(q.get('hole')) || null;
-    if (!hole) return;
-    this.focusHole.set(hole);
-    setTimeout(() => document.getElementById(`hole-${hole}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100);
   }
 
   onSexToggle(d: Draft, on: boolean): void {

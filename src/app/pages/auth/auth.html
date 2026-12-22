@@ -3,19 +3,12 @@
     <img src="brand/logoweb.jpg?v=2" alt="Golfty" width="800" height="379" />
   </a>
 }
-<h1>{{ auth.user() ? 'Perfil' : mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h1>
+<h1>{{ mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h1>
 
 @if (!auth.ready()) {
   <p>Cargando…</p>
-} @else if (auth.user(); as user) {
-  <div class="card">
-    <p>Sesión iniciada como <strong>{{ user.email }}</strong></p>
-    <button type="button" class="btn" (click)="signOut()">Cerrar sesión</button>
-  </div>
-  @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
-  @if (auth.profileError(); as pe) {
-    <p class="diag" role="status">{{ pe }} <button type="button" class="link" (click)="auth.reloadProfile()">Reintentar</button></p>
-  }
+} @else if (auth.user()) {
+  <p>Abriendo tu perfil…</p>
 } @else {
   <div class="seg" role="tablist">
     <button type="button" role="tab" [class.on]="mode() === 'login'" (click)="setMode('login')">Entrar</button>

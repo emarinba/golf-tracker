@@ -14,6 +14,7 @@ export const routes: Routes = [
   { path: 'courses', canActivate: [authGuard], loadComponent: () => import('./pages/courses/courses').then((m) => m.Courses) },
   { path: 'round', canActivate: [authGuard], loadComponent: () => import('./pages/round/round').then((m) => m.Round) },
   { path: 'history', canActivate: [authGuard], loadComponent: () => import('./pages/history/history').then((m) => m.History) },
+  { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./pages/profile/profile').then((m) => m.Profile) },
   { path: 'admin', canActivate: [authGuard, adminGuard], loadComponent: () => import('./pages/admin/admin').then((m) => m.Admin) },
   { path: '**', redirectTo: '' },
 ];

@@ -5,7 +5,6 @@
       <h1>{{ c.name }}</h1>
       <p class="page-sub">{{ place(c) }}{{ place(c) ? ' · ' : '' }}{{ c.holes_count }} hoyos · Par {{ c.par_total ?? parSum() }}</p>
     </div>
-    @if (auth.isAdmin()) { <button type="button" class="btn small ghost" (click)="editCourse(c)">Editar campo</button> }
   </header>
 
   @if (ratings(c).length) {
@@ -29,7 +28,6 @@
           <tr>
             <th>Hoyo</th><th>Par</th>@if (hasSex()) { <th>Hcp H</th><th>Hcp D</th> } @else { <th>Hcp</th> }
             @for (t of tees; track t) { <th><span class="dot" [class]="'dot ' + t"></span><span class="sr">{{ teeLabel[t] }}</span></th> }
-            @if (auth.isAdmin()) { <th><span class="sr">Editar</span></th> }
           </tr>
         </thead>
         <tbody>
@@ -37,16 +35,11 @@
             <tr>
               <th scope="row">{{ h.hole_number }}</th><td>{{ h.par }}</td>@if (hasSex()) { <td>{{ h.handicap_index_men ?? h.handicap_index }}</td><td>{{ h.handicap_index_women ?? h.handicap_index }}</td> } @else { <td>{{ h.handicap_index }}</td> }
               @for (t of tees; track t) { <td>{{ distance(h, t) ?? '–' }}</td> }
-              @if (auth.isAdmin()) {
-                <td><button type="button" class="edit" (click)="editCourse(c, h.hole_number)" [attr.aria-label]="'Editar hoyo ' + h.hole_number">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-                </button></td>
-              }
             </tr>
           }
         </tbody>
         <tfoot>
-          <tr><th>Total</th><td>{{ parSum() }}</td><td></td>@if (hasSex()) { <td></td> }<td [attr.colspan]="tees.length + (auth.isAdmin() ? 1 : 0)"></td></tr>
+          <tr><th>Total</th><td>{{ parSum() }}</td><td></td>@if (hasSex()) { <td></td> }<td [attr.colspan]="tees.length"></td></tr>
         </tfoot>
       </table>
     </div>

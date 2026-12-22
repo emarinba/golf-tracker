@@ -1,0 +1,93 @@
+@if (!auth.ready()) {
+  <p>Cargando…</p>
+} @else if (auth.user(); as user) {
+  <header class="page-head">
+    <div>
+      <h1>Perfil</h1>
+      @if (memberSince(); as ms) { <p class="page-sub">Miembro desde {{ ms }}</p> }
+    </div>
+  </header>
+
+  @if (auth.profileError(); as pe) {
+    <p class="diag" role="status">{{ pe }} <button type="button" class="link" (click)="auth.reloadProfile()">Reintentar</button></p>
+  }
+
+  <!-- Avatar -->
+  <section class="card hero">
+    <app-avatar class="big" [type]="auth.avatarType()" [iconKey]="auth.avatarKey()" [url]="auth.googleAvatar()" [name]="auth.displayName()" />
+    <strong class="name">{{ auth.displayName() }}</strong>
+    <button type="button" class="btn small ghost" [attr.aria-expanded]="pickerOpen()" (click)="pickerOpen.set(!pickerOpen())">
+      {{ pickerOpen() ? 'Cerrar' : 'Cambiar avatar' }}
+    </button>
+
+    @if (pickerOpen()) {
+      <div class="picker" role="group" aria-label="Elegir avatar">
+        <div class="opts">
+          @if (auth.googleAvatar()) {
+            <button type="button" class="opt" [class.sel]="auth.avatarType() === 'google'" [disabled]="saving()" (click)="pick('google')" aria-label="Foto de Google">
+              <app-avatar type="google" [url]="auth.googleAvatar()" />
+              <span>Google</span>
+            </button>
+          }
+          <button type="button" class="opt" [class.sel]="auth.avatarType() === 'initials'" [disabled]="saving()" (click)="pick('initials')" aria-label="Iniciales">
+            <app-avatar type="initials" [name]="auth.displayName()" />
+            <span>Iniciales</span>
+          </button>
+        </div>
+        <p class="lbl">Iconos de golf</p>
+        <div class="grid">
+          @for (ic of icons; track ic.key) {
+            <button type="button" class="opt" [class.sel]="auth.avatarType() === 'icon' && auth.avatarKey() === ic.key" [disabled]="saving()" (click)="pick('icon', ic.key)" [attr.aria-label]="ic.label">
+              <app-avatar type="icon" [iconKey]="ic.key" />
+              <span>{{ ic.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Datos editables -->
+  <section class="card">
+    <h2 class="sec">Datos</h2>
+    <form (ngSubmit)="saveNick()" class="nick">
+      <label>
+        Nombre visible
+        <input type="text" name="nick" [maxLength]="nickMax" autocomplete="nickname" placeholder="Tu nickname" [ngModel]="nick()" (ngModelChange)="setNick($event)" />
+      </label>
+      <div class="row-save">
+        <span class="count">{{ nick().trim().length }}/{{ nickMax }}</span>
+        <button type="submit" class="btn small" [disabled]="!canSave()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+    @if (status(); as st) {
+      <p class="status" [class.err]="st.kind === 'err'" [class.local]="st.kind === 'local'" [attr.role]="st.kind === 'err' ? 'alert' : 'status'">{{ st.text }}</p>
+    }
+  </section>
+
+  <!-- Solo lectura -->
+  <section class="card">
+    <h2 class="sec">Cuenta</h2>
+    <dl class="info">
+      <div>
+        <dt>Email</dt>
+        <dd class="ro">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          <span>{{ user.email }}</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Miembro desde</dt>
+        <dd>{{ memberSince() ?? '—' }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Cerrar sesión -->
+  <section class="logout">
+    <button type="button" class="out" (click)="signOut()">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>
+      Cerrar sesión
+    </button>
+  </section>
+}

@@ -11,7 +11,7 @@
       <img class="logo" src="brand/logoweb.jpg?v=2" [alt]="appName" width="800" height="379" />
     </a>
     <span class="session">
-      <span class="who" [title]="auth.email() ?? ''">{{ auth.email() }}</span>
+      <span class="who" [title]="auth.email() ?? ''">{{ auth.displayName() }}</span>
       <button type="button" class="btn small ghost" (click)="signOut()">Salir</button>
     </span>
   </header>

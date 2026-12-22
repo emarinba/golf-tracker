@@ -1,8 +1,6 @@
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
-import { AuthService } from '../../core/services/auth.service';
 import { CoursesService } from '../../core/services/courses.service';
 import { MarqueeText } from '../../shared/marquee-text';
 
@@ -22,8 +20,6 @@ function fold(s: string): string {
 })
 export class Courses implements OnInit {
   private readonly svc = inject(CoursesService);
-  private readonly router = inject(Router);
-  readonly auth = inject(AuthService);
 
   readonly tees = TEES;
   readonly teeLabel = TEE_LABEL;
@@ -172,11 +168,6 @@ export class Courses implements OnInit {
 
   close(): void {
     this.selected.set(null);
-  }
-
-  /** Edición: reutiliza el formulario de /admin, precargado con el campo (y el hoyo, si se indica). Solo admins. */
-  editCourse(c: Course, hole?: number): void {
-    void this.router.navigate(['/admin'], { queryParams: { edit: c.id, ...(hole ? { hole } : {}) } });
   }
 
   ratings(c: Course): { tee: TeeColor; cr: number; slope: number }[] {

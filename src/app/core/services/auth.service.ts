@@ -115,6 +115,7 @@ export class AuthService {
   private async loadProfile(uid: string | null): Promise<void> {
     if (uid === this.profileUserId) return;
     this.profileUserId = uid;
+    this.localExtra.set(this.readLocal(uid));
     this._profileError.set(null);
     if (!uid) {
       this._profile.set(null);
@@ -175,6 +176,76 @@ export class AuthService {
       options: { redirectTo: window.location.origin + path },
     });
     return error?.message ?? null;
+  }
+
+  // ---- Perfil visible: nombre y avatar ----
+
+  /** Nombre visible: nickname guardado (BD o dispositivo) o la parte local del email. */
+  readonly nickname = computed(() => {
+    const n = this.profileValue('nickname');
+    return typeof n === 'string' && n.trim() ? n.trim() : null;
+  });
+  readonly displayName = computed(() => this.nickname() ?? this.email()?.split('@')[0] ?? 'Jugador');
+  readonly avatarType = computed<'google' | 'initials' | 'icon'>(() => {
+    const t = this.profileValue('avatar_type');
+    return t === 'google' || t === 'icon' ? t : 'initials';
+  });
+  readonly avatarKey = computed(() => {
+    const k = this.profileValue('avatar_key');
+    return typeof k === 'string' ? k : null;
+  });
+  /** Foto de la cuenta de Google, si existe. */
+  readonly googleAvatar = computed<string | null>(() => {
+    const m = this.user()?.user_metadata as Record<string, unknown> | undefined;
+    const url = m?.['avatar_url'] ?? m?.['picture'];
+    return typeof url === 'string' && url ? url : null;
+  });
+
+  /** Ajustes locales (si la BD aún no tiene las columnas) por usuario. */
+  private readonly localExtra = signal<Record<string, unknown>>({});
+
+  private profileValue(key: string): unknown {
+    const p = this._profile();
+    const v = p?.[key];
+    return v !== undefined && v !== null && v !== '' ? v : this.localExtra()[key];
+  }
+
+  private readLocal(uid: string | null): Record<string, unknown> {
+    if (!uid) return {};
+    try {
+      return JSON.parse(localStorage.getItem(`golfty.profile.${uid}`) ?? '{}') as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Guarda nickname/avatar en `profiles`. Si faltan las columnas (migración sin ejecutar) o la BD no deja
+   * actualizar, se guarda en este dispositivo y se avisa con `local: true` (nunca rompe el perfil).
+   */
+  async saveProfile(patch: { nickname?: string | null; avatar_type?: string; avatar_key?: string | null }): Promise<{ error: string | null; local: boolean }> {
+    const uid = this.user()?.id;
+    if (!uid) return { error: 'No hay sesión activa.', local: false };
+    const keepLocal = (reason: string) => {
+      console.warn('[AuthService] perfil guardado solo en este dispositivo:', reason);
+      const merged = { ...this.readLocal(uid), ...patch };
+      try {
+        localStorage.setItem(`golfty.profile.${uid}`, JSON.stringify(merged));
+      } catch {
+        /* almacenamiento no disponible */
+      }
+      this.localExtra.set(merged);
+      return { error: null, local: true };
+    };
+    const { data, error } = await this.supabase.from('profiles').update(patch).eq('id', uid).select('id');
+    if (error) {
+      if (/column|schema cache|PGRST204|42703/i.test(`${error.code ?? ''} ${error.message}`)) return keepLocal(error.message);
+      console.error('[AuthService] saveProfile', error);
+      return { error: error.message, local: false };
+    }
+    if (!data?.length) return keepLocal('0 filas actualizadas (¿falta política RLS de UPDATE en profiles?)');
+    this._profile.update((p) => (p ? { ...p, ...patch } : p));
+    return { error: null, local: false };
   }
 
   async signOut(): Promise<string | null> {
