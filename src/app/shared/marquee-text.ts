@@ -8,10 +8,11 @@ const MIN_SECONDS = 6;
  * Título de una sola línea que se desplaza en bucle («tren») solo si no cabe.
  *
  * USO: `<app-marquee [text]="titulo" />` dentro de cualquier contenedor (p. ej. `<strong>`).
- * No hace falta parchear los padres: el host usa `contain: inline-size`, así que su contenido
- * NUNCA ensancha a flex/grid; ocupa el ancho disponible (`width: 100%`) y recorta lo que sobra.
- * Único requisito: el padre debe tener un ancho definido por su layout (bloque, columna flex que
- * estira, o celda `minmax(0, 1fr)`), no un ancho «según contenido» (inline-flex, `auto`).
+ * Contrato: el texto llega SIEMPRE por el input `text` (no hay proyección con ng-content).
+ * El host ocupa el ancho disponible (`width: 100%`) y recorta lo que sobra. Requisito: la cadena de
+ * padres flex/grid debe tener `min-width: 0` (y `minmax(0, 1fr)` en grid) y un ancho definido por su
+ * layout. NO usar `contain: inline-size`: si algún padre dimensiona «según contenido», el host
+ * colapsa a 0 de ancho y el título desaparece.
  *
  * Medición: un span oculto (`.measure`) mide el texto real; se recalcula tras pintar, al cargar las
  * fuentes, al cambiar el texto y con ResizeObserver (host y medidor). Con `prefers-reduced-motion`
@@ -29,7 +30,7 @@ const MIN_SECONDS = 6;
     </span>
   `,
   styles: `
-    :host { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; contain: inline-size; }
+    :host { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
     .win { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
     .measure { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; white-space: nowrap; }
     .track { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
