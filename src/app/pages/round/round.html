@@ -76,7 +76,7 @@
             <span class="lbl">Barras</span>
             <div class="seg">
               @for (t of tees; track t) {
-                <button type="button" [class.on]="tee() === t" (click)="tee.set(t)">
+                <button type="button" [class.on]="tee() === t" (click)="setTee(t)">
                   <span class="dot" [class]="'dot ' + t"></span>{{ teeLabel[t] }}
                 </button>
               }
@@ -98,8 +98,8 @@
             </div>
             @if (c.holes_count === 18 && mode() === 9) {
               <div class="seg">
-                <button type="button" [class.on]="nine() === 'front'" (click)="nine.set('front')">Ida (1–9)</button>
-                <button type="button" [class.on]="nine() === 'back'" (click)="nine.set('back')">Vuelta (10–18)</button>
+                <button type="button" [class.on]="nine() === 'front'" (click)="setNine('front')">Ida (1–9)</button>
+                <button type="button" [class.on]="nine() === 'back'" (click)="setNine('back')">Vuelta (10–18)</button>
               </div>
             }
           </div>
@@ -115,6 +115,31 @@
             <p class="ph">Hándicap de juego: <strong>{{ previewPH() }}</strong></p>
           } @else if (setupHoles().length < mode()) {
             <p class="hint warn">Este campo no tiene todos los hoyos cargados para esa modalidad.</p>
+          }
+
+          @if (previewPH() !== null) {
+            <div class="group">
+              <div class="row">
+                <span class="lbl">Golpes de ventaja por hoyo</span>
+                @if (setupOverrideCount() > 0) {
+                  <button type="button" class="link" (click)="resetSetup()">Restablecer</button>
+                }
+              </div>
+              <div class="pvgrid">
+                @for (h of setupPlayed(); track h.hole_number) {
+                  <div class="pv" [class.manual]="setupOverrides()[h.hole_number] !== undefined">
+                    <span class="n">{{ h.hole_number }}</span>
+                    <span class="meta">Par {{ h.par }} · Hcp {{ h.handicap_index }}</span>
+                    <span class="st">{{ starLabel(setupExtra(h.hole_number)) }}</span>
+                    <span class="ctl">
+                      <button type="button" (click)="adjustSetup(h.hole_number, -1)" aria-label="Quitar golpe de ventaja">−</button>
+                      <button type="button" (click)="adjustSetup(h.hole_number, 1)" aria-label="Añadir golpe de ventaja">+</button>
+                    </span>
+                  </div>
+                }
+              </div>
+              <p class="hint">Ajusta cualquier hoyo si no coincide con la tarjeta real.</p>
+            </div>
           }
         }
 
@@ -152,14 +177,17 @@
             type="button" role="tab" [class.on]="i === idx()"
             [class.done]="r.score.strokes !== null || r.score.picked_up"
             (click)="goto(i)"
-          >{{ r.hole.hole_number }}</button>
+          >
+            <span class="hn">{{ r.hole.hole_number }}</span>
+            <span class="mini">{{ r.score.extra_strokes === 0 ? '' : starLabel(r.score.extra_strokes) }}</span>
+          </button>
         }
       </div>
 
       @if (current(); as cur) {
         <section class="hole">
           <header>
-            <h2>Hoyo {{ cur.hole.hole_number }}</h2>
+            <h2>Hoyo {{ cur.hole.hole_number }} <span class="hstars" [attr.aria-label]="cur.score.extra_strokes + ' golpes de ventaja'">{{ starLabel(cur.score.extra_strokes) }}</span></h2>
             <span class="facts">Par {{ cur.hole.par }} · Hcp {{ cur.hole.handicap_index }}@if (distance(cur.hole) !== null) { · {{ distance(cur.hole) }} m }</span>
           </header>
 
@@ -190,16 +218,13 @@
 
           <div class="stars">
             <span class="lbl">Golpes de ventaja</span>
-            <span class="starbtns">
-              @for (k of [1, 2, 3]; track k) {
-                <button
-                  type="button" class="star" [class.on]="cur.score.extra_strokes >= k"
-                  (click)="setStars(cur.score, k)" [attr.aria-label]="k + ' golpes de ventaja'"
-                >{{ cur.score.extra_strokes >= k ? '★' : '☆' }}</button>
-              }
+            <span class="adj">
+              <button type="button" class="step sm" (click)="adjustStars(cur.score, -1)" aria-label="Quitar golpe de ventaja">−</button>
+              <output class="starval">{{ starLabel(cur.score.extra_strokes) }}</output>
+              <button type="button" class="step sm" (click)="adjustStars(cur.score, 1)" aria-label="Añadir golpe de ventaja">+</button>
             </span>
             @if (cur.score.extra_strokes !== autoStars(cur.score)) {
-              <button type="button" class="link" (click)="resetStars(cur.score)">Auto ({{ autoStars(cur.score) }})</button>
+              <button type="button" class="link" (click)="resetStars(cur.score)">Restablecer (auto: {{ starLabel(autoStars(cur.score)) }})</button>
             }
           </div>
 

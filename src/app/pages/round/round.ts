@@ -18,6 +18,9 @@ function pickHoles(all: Hole[], course: Course | null, mode: 9 | 18, nine: 'fron
   return nine === 'front' ? sorted.slice(0, 9) : sorted.slice(9, 18);
 }
 
+const MIN_EXTRA = -1;
+const MAX_EXTRA = 5;
+
 @Component({
   selector: 'app-round',
   imports: [FormsModule, RouterLink, DatePipe],
@@ -50,6 +53,8 @@ export class Round implements OnInit, OnDestroy {
   readonly hcp = signal<number | null>(null);
   readonly setupHoles = signal<Hole[]>([]);
   readonly setupLoading = signal(false);
+  /** Ajustes manuales de golpes extra antes de empezar (hole_number → estrellas). */
+  readonly setupOverrides = signal<Record<number, number>>({});
   readonly starting = signal(false);
 
   readonly selectedCourse = computed(() => this.courses().find((c) => c.id === this.courseId()) ?? null);
@@ -73,6 +78,14 @@ export class Round implements OnInit, OnDestroy {
       pars: played.map((x) => x.par),
       courseHoles: c.holes_count,
     });
+  });
+
+  /** Reparto automático según el hándicap de juego. */
+  readonly setupOverrideCount = computed(() => Object.keys(this.setupOverrides()).length);
+
+  readonly setupAuto = computed(() => {
+    const ph = this.previewPH();
+    return ph == null ? new Map<number, number>() : strokeAllocation(this.setupPlayed(), ph);
   });
 
   // ---- Partida ----
@@ -133,6 +146,7 @@ export class Round implements OnInit, OnDestroy {
     const raw = this.auth.profile()?.['exact_handicap'];
     const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
     this.hcp.set(Number.isFinite(n) ? n : null);
+    this.setupOverrides.set({});
     this.view.set('setup');
     if (this.courses().length === 0) {
       try {
@@ -145,6 +159,7 @@ export class Round implements OnInit, OnDestroy {
 
   async onCourse(id: string): Promise<void> {
     this.courseId.set(id);
+    this.setupOverrides.set({});
     this.setupHoles.set([]);
     const c = this.selectedCourse();
     if (!c) return;
@@ -162,10 +177,40 @@ export class Round implements OnInit, OnDestroy {
 
   setMode(m: 9 | 18): void {
     this.mode.set(m);
+    this.setupOverrides.set({});
+  }
+
+  setNine(v: 'front' | 'back'): void {
+    this.nine.set(v);
+    this.setupOverrides.set({});
+  }
+
+  setTee(t: TeeColor): void {
+    this.tee.set(t);
+    this.setupOverrides.set({});
   }
 
   setHcp(v: number | null): void {
     this.hcp.set(v);
+    this.setupOverrides.set({});
+  }
+
+  /** Estrellas de un hoyo en la vista previa: ajuste manual o cálculo automático. */
+  setupExtra(holeNumber: number): number {
+    return this.setupOverrides()[holeNumber] ?? this.setupAuto().get(holeNumber) ?? 0;
+  }
+
+  adjustSetup(holeNumber: number, delta: number): void {
+    const auto = this.setupAuto().get(holeNumber) ?? 0;
+    const next = Math.max(MIN_EXTRA, Math.min(MAX_EXTRA, this.setupExtra(holeNumber) + delta));
+    this.setupOverrides.update((o) => {
+      const { [holeNumber]: _old, ...rest } = o;
+      return next === auto ? rest : { ...rest, [holeNumber]: next };
+    });
+  }
+
+  resetSetup(): void {
+    this.setupOverrides.set({});
   }
 
   async start(): Promise<void> {
@@ -190,7 +235,7 @@ export class Round implements OnInit, OnDestroy {
         holesPlayed: this.mode(),
         exactHandicap: hcp,
         playingHandicap: ph,
-        holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: extra.get(h.hole_number) ?? 0 })),
+        holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: this.setupOverrides()[h.hole_number] ?? extra.get(h.hole_number) ?? 0 })),
       });
       this.enterPlay({ ...detail.round, courses: c }, detail.player, played, detail.scores);
     } catch (e) {
@@ -278,9 +323,15 @@ export class Round implements OnInit, OnDestroy {
     this.patch(s, s.picked_up ? { picked_up: false } : { picked_up: true, strokes: null });
   }
 
-  /** Toca la estrella k: fija k golpes de ventaja; tocar la actual resta uno. */
-  setStars(s: Score, k: number): void {
-    this.patch(s, { extra_strokes: s.extra_strokes === k ? k - 1 : k });
+  /** Ajusta los golpes de ventaja del hoyo (−/+); los puntos Stableford se recalculan al instante. */
+  adjustStars(s: Score, delta: number): void {
+    const next = Math.max(MIN_EXTRA, Math.min(MAX_EXTRA, s.extra_strokes + delta));
+    if (next !== s.extra_strokes) this.patch(s, { extra_strokes: next });
+  }
+
+  /** Texto compacto: «—» sin golpes, «★★» con 2, «−1» si se devuelve un golpe (plus). */
+  starLabel(n: number): string {
+    return n === 0 ? '—' : n > 0 ? '★'.repeat(n) : `−${-n}`;
   }
 
   resetStars(s: Score): void {

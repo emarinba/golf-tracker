@@ -54,3 +54,26 @@ thead th { background: var(--green-900); color: #fff; font-weight: 600; }
 tbody tr { cursor: pointer; &.cur { background: var(--green-100); font-weight: 700; } }
 tfoot th, tfoot td { font-weight: 800; border-bottom: 0; background: var(--green-100); }
 .struck { color: var(--danger); text-decoration: line-through; }
+
+/* Vista previa de golpes de ventaja */
+.pvgrid { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
+.pv {
+  display: grid; grid-template-columns: auto 1fr; gap: 0.125rem 0.5rem; align-items: center;
+  background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.5rem 0.625rem;
+  &.manual { border-color: #ca8a04; background: #fffbeb; }
+  .n { font-weight: 800; color: var(--green-900); font-size: 1.125rem; }
+  .meta { font-size: 0.6875rem; color: var(--muted); }
+  .st { grid-column: 1 / -1; color: #ca8a04; font-weight: 700; font-size: 1.0625rem; min-height: 1.5rem; }
+  .ctl { grid-column: 1 / -1; display: flex; gap: 0.375rem;
+    button { flex: 1; font: inherit; font-weight: 700; height: 2rem; border: 0; border-radius: 0.625rem; background: var(--green-100); color: var(--green-900); cursor: pointer; } }
+}
+
+/* Estrellas en cabecera y tira */
+.hstars { color: #ca8a04; font-size: 1.125rem; margin-left: 0.375rem; letter-spacing: 0.05em; }
+.strip button { height: 3.25rem; border-radius: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1;
+  .hn { font-weight: 700; }
+  .mini { font-size: 0.625rem; min-height: 0.75rem; color: #ca8a04; }
+  &.on .mini { color: #fde68a; } }
+.adj { display: inline-flex; align-items: center; gap: 0.5rem; }
+.step.sm { font: inherit; font-size: 1.25rem; font-weight: 700; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: var(--green-100); color: var(--green-900); cursor: pointer; }
+.starval { min-width: 4rem; text-align: center; font-size: 1.25rem; font-weight: 800; color: #ca8a04; }
