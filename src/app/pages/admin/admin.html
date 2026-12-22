@@ -144,7 +144,7 @@
 
     <div class="holes">
       @for (h of d.holes; track h.hole_number) {
-        <article class="hole">
+        <article class="hole" [id]="'hole-' + h.hole_number" [class.focus]="focusHole() === h.hole_number">
           <header><span class="num">{{ h.hole_number }}</span></header>
           <div class="fields">
             <label>Par <input type="number" min="3" max="6" inputmode="numeric" [(ngModel)]="h.par" /></label>

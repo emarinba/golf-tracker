@@ -1,7 +1,12 @@
 @if (selected(); as c) {
   <button type="button" class="back" (click)="close()">← Campos</button>
-  <h1>{{ c.name }}</h1>
-  <p class="sub">{{ place(c) }}{{ place(c) ? ' · ' : '' }}{{ c.holes_count }} hoyos · Par {{ c.par_total ?? parSum() }}</p>
+  <header class="page-head">
+    <div>
+      <h1>{{ c.name }}</h1>
+      <p class="page-sub">{{ place(c) }}{{ place(c) ? ' · ' : '' }}{{ c.holes_count }} hoyos · Par {{ c.par_total ?? parSum() }}</p>
+    </div>
+    @if (auth.isAdmin()) { <button type="button" class="btn small ghost" (click)="editCourse(c)">Editar campo</button> }
+  </header>
 
   @if (ratings(c).length) {
     <ul class="chips">
@@ -24,6 +29,7 @@
           <tr>
             <th>Hoyo</th><th>Par</th>@if (hasSex()) { <th>Hcp H</th><th>Hcp D</th> } @else { <th>Hcp</th> }
             @for (t of tees; track t) { <th><span class="dot" [class]="'dot ' + t"></span><span class="sr">{{ teeLabel[t] }}</span></th> }
+            @if (auth.isAdmin()) { <th><span class="sr">Editar</span></th> }
           </tr>
         </thead>
         <tbody>
@@ -31,11 +37,16 @@
             <tr>
               <th scope="row">{{ h.hole_number }}</th><td>{{ h.par }}</td>@if (hasSex()) { <td>{{ h.handicap_index_men ?? h.handicap_index }}</td><td>{{ h.handicap_index_women ?? h.handicap_index }}</td> } @else { <td>{{ h.handicap_index }}</td> }
               @for (t of tees; track t) { <td>{{ distance(h, t) ?? '–' }}</td> }
+              @if (auth.isAdmin()) {
+                <td><button type="button" class="edit" (click)="editCourse(c, h.hole_number)" [attr.aria-label]="'Editar hoyo ' + h.hole_number">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                </button></td>
+              }
             </tr>
           }
         </tbody>
         <tfoot>
-          <tr><th>Total</th><td>{{ parSum() }}</td><td></td>@if (hasSex()) { <td></td> }<td [attr.colspan]="tees.length"></td></tr>
+          <tr><th>Total</th><td>{{ parSum() }}</td><td></td>@if (hasSex()) { <td></td> }<td [attr.colspan]="tees.length + (auth.isAdmin() ? 1 : 0)"></td></tr>
         </tfoot>
       </table>
     </div>
@@ -45,30 +56,96 @@
   <header class="page-head">
     <div>
       <h1>Campos</h1>
-      @if (!loading() && !error()) { <p class="page-sub">{{ courses().length }} {{ courses().length === 1 ? 'campo registrado' : 'campos registrados' }}</p> }
+      @if (!loading() && !error()) {
+        <p class="page-sub">
+          @if (filtered().length === courses().length) { {{ courses().length }} {{ courses().length === 1 ? 'campo registrado' : 'campos registrados' }} }
+          @else { {{ filtered().length }} de {{ courses().length }} campos }
+        </p>
+      }
     </div>
   </header>
+
+  <div class="fwrap">
+    <div class="filters" role="group" aria-label="Orden y filtros">
+      <button type="button" class="fp sortbtn" [class.on]="sort() !== 'name-asc'" [class.open]="sortOpen()" [attr.aria-expanded]="sortOpen()" aria-haspopup="menu" aria-label="Ordenar campos" (click)="toggleSort()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h5" /></svg>
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="fp" [class.on]="city()" [class.open]="panel() === 'city'" [attr.aria-expanded]="panel() === 'city'" (click)="togglePanel('city')">
+        {{ cityPill() }} <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <button type="button" class="fp" [class.on]="holesFilter()" [class.open]="panel() === 'holes'" [attr.aria-expanded]="panel() === 'holes'" (click)="togglePanel('holes')">
+        {{ holesPill() }} <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <button type="button" class="fp" [class.on]="nameQuery().trim()" [class.open]="panel() === 'name'" [attr.aria-expanded]="panel() === 'name'" (click)="togglePanel('name')">
+        {{ namePill() }} <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <button type="button" class="fp clear" [style.display]="filtersActive() ? 'inline-flex' : 'none'" (click)="clear()">Limpiar</button>
+    </div>
+
+    @if (sortOpen()) {
+      <div class="fpanel menu" role="menu" aria-label="Ordenar por">
+        @for (o of sortOptions; track o.v) {
+          <button type="button" role="menuitemradio" [attr.aria-checked]="sort() === o.v" [class.sel]="sort() === o.v" (click)="pickSort(o.v)">
+            <span>{{ o.label }}</span>
+            @if (sort() === o.v) { <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg> }
+          </button>
+        }
+      </div>
+    }
+
+    @if (panel() === 'city') {
+      <div class="fpanel menu" role="menu" aria-label="Localidad">
+        <button type="button" role="menuitemradio" [class.sel]="!city()" (click)="pickCity('')"><span>Todas</span></button>
+        @for (ci of cities(); track ci) {
+          <button type="button" role="menuitemradio" [class.sel]="city() === ci" (click)="pickCity(ci)"><span>{{ ci }}</span></button>
+        }
+      </div>
+    }
+
+    @if (panel() === 'holes') {
+      <div class="fpanel menu" role="menu" aria-label="Hoyos">
+        <button type="button" role="menuitemradio" [class.sel]="!holesFilter()" (click)="pickHoles(null)"><span>Todos</span></button>
+        @for (n of holeCounts(); track n) {
+          <button type="button" role="menuitemradio" [class.sel]="holesFilter() === n" (click)="pickHoles(n)"><span>{{ n }} hoyos</span></button>
+        }
+      </div>
+    }
+
+    @if (panel() === 'name') {
+      <div class="fpanel form" role="dialog" aria-label="Filtro por nombre">
+        <label>Nombre contiene<input type="text" autocomplete="off" placeholder="Ej. Real Club" [ngModel]="nameQuery()" (ngModelChange)="nameQuery.set($event ?? '')" (keydown.enter)="panel.set(null)" /></label>
+        <div class="fp-actions">
+          <button type="button" class="link" (click)="nameQuery.set('')">Borrar</button>
+          <button type="button" class="btn small" (click)="panel.set(null)">Listo</button>
+        </div>
+      </div>
+    }
+  </div>
+
   @if (loading()) {
     <p>Cargando campos…</p>
   } @else if (error()) {
     <p class="msg error" role="alert">{{ error() }}</p>
   } @else if (courses().length === 0) {
     <p class="card">Todavía no hay campos publicados.</p>
+  } @else if (filtered().length === 0) {
+    <div class="empty">
+      <p>Ningún campo coincide con los filtros.</p>
+      <button type="button" class="btn small" (click)="clear()">Limpiar filtros</button>
+    </div>
   } @else {
     <ul class="list">
-      @for (c of courses(); track c.id) {
+      @for (c of filtered(); track c.id) {
         <li>
           <button type="button" class="course" (click)="open(c)">
-            <strong>{{ c.name }}</strong>
-            <span class="sub">{{ place(c) }}</span>
-            <span class="meta">{{ c.holes_count }} hoyos · Par {{ c.par_total ?? '–' }}</span>
-            @if (ratings(c).length) {
-              <span class="chips">
-                @for (r of ratings(c); track r.tee) {
-                  <span class="chip"><span class="dot" [class]="'dot ' + r.tee"></span>{{ r.cr }}/{{ r.slope }}</span>
-                }
-              </span>
-            }
+            <span class="row1">
+              <strong><app-marquee [text]="c.name" /></strong>
+              <span class="badge">{{ c.holes_count }} h</span>
+            </span>
+            <span class="row2">
+              {{ place(c) || 'Sin localidad' }}@if (c.par_total) { <span class="dotsep">·</span> Par {{ c.par_total }} }
+            </span>
           </button>
         </li>
       }

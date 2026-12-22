@@ -62,3 +62,5 @@ textarea {
 .msg.warn .btns { margin-top: 0.75rem; }
 
 .warnline { margin: 0.5rem 0 0; font-weight: 700; &.bad { color: #7f1d1d; } }
+
+.hole.focus { outline: 2px solid var(--accent); outline-offset: 2px; }
