@@ -5,7 +5,7 @@
   </div>
 }
 
-@if (auth.user()) {
+@if (auth.user() && !ui.focus()) {
   <header class="topbar">
     <a class="brand" routerLink="/round" [attr.aria-label]="appName">
       <img class="logo" src="brand/logoweb.jpg?v=2" [alt]="appName" width="800" height="379" />
@@ -17,10 +17,10 @@
   </header>
 }
 
-<main class="content" [class.has-nav]="auth.user()"><router-outlet /></main>
+<main class="content" [class.has-nav]="auth.user()" [class.focus]="ui.focus()"><router-outlet /></main>
 
 @if (auth.user()) {
-  <nav class="pill" aria-label="Navegación principal">
+  <nav class="pill" [class.flow]="ui.focus()" aria-label="Navegación principal">
     @for (l of links(); track l.path) {
       <a [routerLink]="l.path" routerLinkActive="active" [attr.aria-label]="l.label">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

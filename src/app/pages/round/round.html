@@ -203,61 +203,89 @@
           }
         </div>
 
+        <!-- Contenido de una tarjeta de hoyo (se usa en la principal y en la vecina del carrusel) -->
+        <ng-template #holeTpl let-cur let-live="live">
+          <header>
+            <div class="hno"><span>Hoyo</span><strong>{{ cur.hole.hole_number }}</strong></div>
+            <div class="facts">
+              <span><small>Par</small><b>{{ cur.hole.par }}</b></span>
+              <span><small>Índice</small><b>{{ idxOf(cur.hole) }}</b></span>
+              @if (distance(cur.hole) !== null) { <span class="far"><small>Metros</small><b>{{ distance(cur.hole) }}</b></span> }
+              <span class="starbox">
+                <button
+                  type="button" class="starbtn" [class.on]="cur.score.extra_strokes !== 0" [class.open]="live && starsOpen()"
+                  (click)="toggleStars($event)" [attr.aria-expanded]="live && starsOpen()"
+                  [attr.aria-label]="'Golpes extra: ' + starLabel(cur.score.extra_strokes) + '. Tocar para editar'"
+                >
+                  <small>Extra</small><b>{{ starLabel(cur.score.extra_strokes) }}</b>
+                </button>
+                @if (live && starsOpen()) {
+                  <span class="pop" role="dialog" aria-label="Editar golpes extra">
+                    <span class="adj">
+                      <button type="button" class="step sm" (click)="adjustStars(cur.score, -1)" aria-label="Quitar golpe extra">−</button>
+                      <output class="starval">{{ starLabel(cur.score.extra_strokes) }}</output>
+                      <button type="button" class="step sm" (click)="adjustStars(cur.score, 1)" aria-label="Añadir golpe extra">+</button>
+                    </span>
+                    @if (cur.score.extra_strokes !== autoStars(cur.score)) {
+                      <button type="button" class="link" (click)="resetStars(cur.score)">Restablecer ({{ starLabel(autoStars(cur.score)) }})</button>
+                    }
+                  </span>
+                }
+              </span>
+            </div>
+          </header>
+
+          <div class="stepper">
+            <button type="button" class="step" (click)="decStrokes(cur.score)" [disabled]="cur.score.strokes === null" aria-label="Menos golpes">−</button>
+            <div class="big">
+              <span class="lbl">Golpes</span>
+              <output class="val" [class.struck]="cur.score.picked_up" [class.empty]="cur.score.strokes === null && !cur.score.picked_up">
+                {{ cur.score.picked_up ? '✕' : (cur.score.strokes ?? '—') }}
+              </output>
+              <span class="hintpar" [class.set]="cur.score.strokes !== null || cur.score.picked_up">{{ resultLabel(cur.hole.par, cur.score) }}</span>
+            </div>
+            <button type="button" class="step" (click)="incStrokes(cur.score, cur.hole.par)" aria-label="Más golpes">+</button>
+          </div>
+
+          <div class="live">
+            <div><span>Pts Hándicap</span><strong>{{ points(cur.hole.par, cur.score) }}</strong></div>
+            <div><span>Pts Scratch</span><strong>{{ pointsScratch(cur.hole.par, cur.score) }}</strong></div>
+          </div>
+
+          <div class="line">
+            <button type="button" class="btn small ghost" [class.active]="cur.score.picked_up" (click)="togglePickedUp(cur.score)">
+              {{ cur.score.picked_up ? '✕ Recogida (quitar)' : 'Recoger bola' }}
+            </button>
+            <button type="button" class="btn small ghost" [style.visibility]="cur.score.strokes !== null ? 'visible' : 'hidden'" (click)="clearStrokes(cur.score)">Borrar golpes</button>
+          </div>
+        </ng-template>
+
         @if (current(); as cur) {
-          <section
-            class="hole"
-            [style.transform]="'translate3d(' + dragX() + 'px,0,0)'" [style.opacity]="dragOpacity()" [class.dragging]="dragging()"
+          <div
+            class="viewport"
             (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()"
           >
-            <header>
-              <div class="hno"><span>Hoyo</span><strong>{{ cur.hole.hole_number }}</strong></div>
-              <div class="facts">
-                <span><small>Par</small><b>{{ cur.hole.par }}</b></span>
-                <span><small>Índice</small><b>{{ idxOf(cur.hole) }}</b></span>
-                @if (distance(cur.hole) !== null) { <span><small>Metros</small><b>{{ distance(cur.hole) }}</b></span> }
-              </div>
-            </header>
+            <section
+              class="hole" [class.dragging]="dragging()"
+              [style.transform]="dragX() === 0 && peek() === null ? 'none' : 'translate3d(' + dragX() + 'px,0,0)'"
+            >
+              <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: cur, live: true }" />
+            </section>
+            @if (peekRow(); as pr) {
+              <section
+                class="hole ghost" [class.dragging]="dragging()" aria-hidden="true" inert
+                [style.transform]="'translate3d(' + (dragX() + peekDir() * pageW()) + 'px,0,0)'"
+              >
+                <ng-container *ngTemplateOutlet="holeTpl; context: { $implicit: pr, live: false }" />
+              </section>
+            }
+          </div>
 
-            <div class="stars">
-              <span class="lbl">Golpes extra</span>
-              <span class="adj">
-                <button type="button" class="step sm" (click)="adjustStars(cur.score, -1)" aria-label="Quitar golpe de ventaja">−</button>
-                <output class="starval">{{ starLabel(cur.score.extra_strokes) }}</output>
-                <button type="button" class="step sm" (click)="adjustStars(cur.score, 1)" aria-label="Añadir golpe de ventaja">+</button>
-              </span>
-              <button type="button" class="link" [style.visibility]="cur.score.extra_strokes !== autoStars(cur.score) ? 'visible' : 'hidden'" (click)="resetStars(cur.score)">Restablecer ({{ starLabel(autoStars(cur.score)) }})</button>
-            </div>
-
-            <div class="stepper">
-              <button type="button" class="step" (click)="decStrokes(cur.score)" [disabled]="cur.score.strokes === null" aria-label="Menos golpes">−</button>
-              <div class="big">
-                <span class="lbl">Golpes</span>
-                <output class="val" [class.struck]="cur.score.picked_up" [class.empty]="cur.score.strokes === null && !cur.score.picked_up">
-                  {{ cur.score.picked_up ? '✕' : (cur.score.strokes ?? '—') }}
-                </output>
-                <span class="hintpar" [class.set]="cur.score.strokes !== null || cur.score.picked_up">{{ resultLabel(cur.hole.par, cur.score) }}</span>
-              </div>
-              <button type="button" class="step" (click)="incStrokes(cur.score, cur.hole.par)" aria-label="Más golpes">+</button>
-            </div>
-
-            <div class="live">
-              <div><span>Pts Hándicap</span><strong>{{ points(cur.hole.par, cur.score) }}</strong></div>
-              <div><span>Pts Scratch</span><strong>{{ pointsScratch(cur.hole.par, cur.score) }}</strong></div>
-            </div>
-
-            <div class="line">
-              <button type="button" class="btn small ghost" [class.active]="cur.score.picked_up" (click)="togglePickedUp(cur.score)">
-                {{ cur.score.picked_up ? '✕ Recogida (quitar)' : 'Recoger bola' }}
-              </button>
-              <button type="button" class="btn small ghost" [style.visibility]="cur.score.strokes !== null ? 'visible' : 'hidden'" (click)="clearStrokes(cur.score)">Borrar golpes</button>
-            </div>
-
-            <div class="nav">
-              <button type="button" class="btn ghost" (click)="goto(idx() - 1)" [disabled]="idx() === 0" aria-label="Hoyo anterior">← Anterior</button>
-              <button type="button" class="btn" (click)="goto(idx() + 1)" [disabled]="idx() >= rows().length - 1" aria-label="Hoyo siguiente">Siguiente →</button>
-            </div>
-            <p class="swipehint">Desliza la tarjeta para cambiar de hoyo</p>
-          </section>
+          <div class="nav">
+            <button type="button" class="btn small ghost" (click)="goto(idx() - 1)" [disabled]="idx() === 0" aria-label="Hoyo anterior">‹ Anterior</button>
+            <span class="swipehint">Desliza para cambiar de hoyo</span>
+            <button type="button" class="btn small ghost" (click)="goto(idx() + 1)" [disabled]="idx() >= rows().length - 1" aria-label="Hoyo siguiente">Siguiente ›</button>
+          </div>
         }
       </div>
 

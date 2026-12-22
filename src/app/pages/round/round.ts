@@ -1,11 +1,12 @@
-import { DatePipe } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, effect, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
 import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
 import { AuthService } from '../../core/services/auth.service';
+import { UiService } from '../../core/services/ui.service';
 import { CoursesService } from '../../core/services/courses.service';
 import { RoundsService } from '../../core/services/rounds.service';
 
@@ -54,12 +55,13 @@ function resultOf(par: number, strokes: number | null, pickedUp: boolean): Resul
 
 @Component({
   selector: 'app-round',
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, NgTemplateOutlet],
   templateUrl: './round.html',
   styleUrl: './round.scss',
 })
 export class Round implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
+  private readonly ui = inject(UiService);
   private readonly coursesSvc = inject(CoursesService);
   private readonly roundsSvc = inject(RoundsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -211,7 +213,11 @@ export class Round implements OnInit, OnDestroy {
     await this.refreshList();
   }
 
+  /** En partida: cabecera global oculta y navegación integrada al final del flujo. */
+  private readonly focusSync = effect(() => this.ui.focus.set(this.view() === 'play'));
+
   ngOnDestroy(): void {
+    this.ui.focus.set(false);
     void this.flush();
   }
 
@@ -424,62 +430,83 @@ export class Round implements OnInit, OnDestroy {
     return t ? h[`distance_${t}` as const] : null;
   }
 
-  // ---- Cambio de hoyo animado (botones, tira, tarjeta y swipe) ----
-  /** Desplazamiento horizontal de la tarjeta del hoyo (px) y si sigue al dedo sin transición. */
+  // ---- Carrusel: la tarjeta actual y la vecina se mueven a la vez ----
+  /** Desplazamiento horizontal (px) del par de tarjetas; sin transición mientras `dragging`. */
   readonly dragX = signal(0);
   readonly dragging = signal(false);
-  /** Opacidad según lo desplazada que esté la tarjeta. */
-  readonly dragOpacity = computed(() => 1 - Math.min(Math.abs(this.dragX()) / (this.cardWidth() * 1.2), 1) * 0.6);
+  /** Hoyo que asoma en la tarjeta «fantasma» (null = ninguno) y de qué lado (+1 derecha, −1 izquierda). */
+  readonly peek = signal<number | null>(null);
+  readonly peekDir = signal<1 | -1>(1);
+  readonly peekRow = computed(() => {
+    const p = this.peek();
+    return p === null ? null : (this.rows()[p] ?? null);
+  });
   private sliding = false;
   private queued: number | null = null;
+  /** Ancho de una «página» del carrusel: tarjeta + hueco que la deja fuera de la vista. */
+  readonly pageW = signal(336);
 
-  private cardWidth(): number {
-    return this.host.nativeElement.querySelector<HTMLElement>('.hole')?.offsetWidth || 320;
+  private measure(): number {
+    const w = this.host.nativeElement.querySelector<HTMLElement>('.hole')?.offsetWidth || 320;
+    this.pageW.set(w + 16);
+    return w + 16;
   }
 
   private wait(ms: number): Promise<void> {
     return new Promise((r) => setTimeout(r, ms));
   }
 
-  /** Cambia de hoyo deslizando: la actual sale por un lado y la nueva entra por el contrario. */
+  /** Cambia de hoyo (botones, tira, tarjeta): la saliente y la entrante se deslizan en paralelo. */
   goto(i: number): void {
     const target = Math.max(0, Math.min(this.rows().length - 1, i));
+    this.starsOpen.set(false);
     if (this.sliding) {
       this.queued = target;
       return;
     }
     const from = this.idx();
-    if (target === from) {
-      this.dragX.set(0);
-      return;
-    }
-    void this.slideTo(target, target > from ? 1 : -1);
+    if (target === from) return;
+    this.sliding = true;
+    void this.run(target, target > from ? 1 : -1, false);
   }
 
-  private async slideTo(target: number, dir: 1 | -1): Promise<void> {
-    this.sliding = true;
-    const w = this.cardWidth();
-    // 1) sale (desde donde esté, también si venía arrastrada)
+  /** Anima hasta `target`. Si venía de un arrastre, la vecina ya está colocada. */
+  private async run(target: number, dir: 1 | -1, fromDrag: boolean): Promise<void> {
+    const W = this.measure();
+    if (!fromDrag) {
+      this.dragging.set(true);
+      this.dragX.set(0);
+      this.peek.set(target);
+      this.peekDir.set(dir);
+      await this.wait(40); // deja pintar la vecina fuera de la vista antes de animar
+    }
     this.dragging.set(false);
-    this.dragX.set(-dir * w);
-    await this.wait(170);
-    // 2) cambia el contenido fuera de pantalla y la coloca al otro lado sin transición
+    this.dragX.set(-dir * W);
+    await this.wait(260);
+    // Sin transición: la vecina pasa a ser la tarjeta principal exactamente en el mismo sitio
     this.dragging.set(true);
     this.idx.set(target);
-    this.dragX.set(dir * w);
-    await this.wait(40);
-    // 3) entra
-    this.dragging.set(false);
+    this.peek.set(null);
     this.dragX.set(0);
-    this.host.nativeElement.querySelector('.strip button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-    await this.wait(200);
+    this.scrollStrip();
+    await this.wait(40);
+    this.dragging.set(false);
     this.sliding = false;
     const q = this.queued;
     this.queued = null;
     if (q !== null && q !== this.idx()) this.goto(q);
   }
 
-  // ---- Arrastre con el dedo (solo sobre la tarjeta del hoyo actual) ----
+  /** Centra el hoyo actual en la tira sin mover la página (no usa scrollIntoView). */
+  private scrollStrip(): void {
+    setTimeout(() => {
+      const strip = this.host.nativeElement.querySelector<HTMLElement>('.strip');
+      const on = strip?.querySelector<HTMLElement>('button.on');
+      if (strip && on) strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+    });
+  }
+
+  // ---- Arrastre con el dedo (solo sobre el carrusel del hoyo) ----
   private touch: { x: number; y: number; axis: 'x' | 'y' | null } | null = null;
 
   swipeStart(e: TouchEvent): void {
@@ -496,11 +523,23 @@ export class Round implements OnInit, OnDestroy {
     if (st.axis === null) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       st.axis = Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO ? 'x' : 'y';
-      if (st.axis === 'x') this.dragging.set(true);
+      if (st.axis === 'x') {
+        this.measure();
+        this.starsOpen.set(false);
+        this.dragging.set(true);
+      }
     }
     if (st.axis !== 'x') return;
-    const blocked = (dx > 0 && this.idx() === 0) || (dx < 0 && this.idx() >= this.rows().length - 1);
-    this.dragX.set(blocked ? dx * 0.25 : dx); // resistencia en los extremos
+    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+    const next = this.idx() + dir;
+    if (next < 0 || next >= this.rows().length) {
+      this.peek.set(null);
+      this.dragX.set(dx * 0.25); // resistencia en los extremos
+      return;
+    }
+    this.peekDir.set(dir);
+    this.peek.set(next);
+    this.dragX.set(dx);
   }
 
   swipeEnd(e: TouchEvent): void {
@@ -508,31 +547,39 @@ export class Round implements OnInit, OnDestroy {
     this.touch = null;
     if (!st || st.axis !== 'x') return;
     const dx = (e.changedTouches[0]?.clientX ?? st.x) - st.x;
-    const next = this.idx() + (dx < 0 ? 1 : -1);
-    const valid = next >= 0 && next < this.rows().length;
-    if (Math.abs(dx) >= SWIPE_MIN && valid) this.goto(next);
-    else {
-      this.dragging.set(false); // vuelve suavemente
-      this.dragX.set(0);
-    }
+    const target = this.peek();
+    if (Math.abs(dx) >= SWIPE_MIN && target !== null) {
+      this.sliding = true;
+      void this.run(target, this.peekDir(), true);
+    } else void this.snapBack();
   }
 
   swipeCancel(): void {
-    if (this.touch?.axis === 'x') {
-      this.dragging.set(false);
-      this.dragX.set(0);
-    }
+    const was = this.touch?.axis === 'x';
     this.touch = null;
+    if (was) void this.snapBack();
   }
 
-  /** Nombre del resultado del hoyo («Par», «Bogey»…), o la ayuda si aún no hay golpes. */
-  resultLabel(par: number, s: Score): string {
-    if (s.picked_up) return 'Recogida';
-    if (s.strokes == null) return `Toca + para poner el Par (${par})`;
-    const d = s.strokes - par;
-    if (s.strokes === 1) return 'Hoyo en uno';
-    if (d <= -3) return 'Albatros';
-    return d === -2 ? 'Eagle' : d === -1 ? 'Birdie' : d === 0 ? 'Par' : d === 1 ? 'Bogey' : d === 2 ? 'Doble bogey' : d === 3 ? 'Triple bogey' : `+${d}`;
+  private async snapBack(): Promise<void> {
+    this.sliding = true;
+    this.dragging.set(false);
+    this.dragX.set(0);
+    await this.wait(260);
+    this.peek.set(null);
+    this.sliding = false;
+  }
+
+  // ---- Golpes extra: popover de edición explícito ----
+  readonly starsOpen = signal(false);
+
+  toggleStars(e: Event): void {
+    e.stopPropagation();
+    this.starsOpen.update((v) => !v);
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: Event): void {
+    if (this.starsOpen() && !(e.target as HTMLElement | null)?.closest('.starbox')) this.starsOpen.set(false);
   }
 
   /** Los toques dentro de la tarjeta-resumen nunca llegan al swipe del hoyo. */

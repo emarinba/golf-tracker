@@ -18,6 +18,9 @@
 
 .content { max-width: 60rem; margin: 0 auto; padding: 1rem; padding-bottom: 2rem; }
 .content.has-nav { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+/* Partida en curso: sin cabecera global y sin barras flotantes; la navegación queda al final del flujo */
+.content.focus { padding-top: calc(0.75rem + env(safe-area-inset-top)); padding-bottom: 0.5rem; }
+.pill.flow { position: static; transform: none; left: auto; margin: 0.5rem auto calc(1rem + env(safe-area-inset-bottom)); width: fit-content; }
 
 /* Menú flotante en pastilla */
 .pill {

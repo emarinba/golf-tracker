@@ -2,6 +2,7 @@ import { Component, computed, effect, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
+import { UiService } from './core/services/ui.service';
 
 interface NavItem {
   path: string;
@@ -18,6 +19,7 @@ interface NavItem {
 })
 export class App {
   readonly auth = inject(AuthService);
+  readonly ui = inject(UiService);
   private readonly router = inject(Router);
 
   readonly appName = APP_NAME;
