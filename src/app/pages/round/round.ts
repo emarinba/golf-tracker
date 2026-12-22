@@ -582,6 +582,16 @@ export class Round implements OnInit, OnDestroy {
     if (this.starsOpen() && !(e.target as HTMLElement | null)?.closest('.starbox')) this.starsOpen.set(false);
   }
 
+  /** Nombre del resultado del hoyo («Par», «Bogey»…), o la ayuda si aún no hay golpes. */
+  resultLabel(par: number, s: Score): string {
+    if (s.picked_up) return 'Recogida';
+    if (s.strokes == null) return `Toca + para poner el Par (${par})`;
+    const d = s.strokes - par;
+    if (s.strokes === 1) return 'Hoyo en uno';
+    if (d <= -3) return 'Albatros';
+    return d === -2 ? 'Eagle' : d === -1 ? 'Birdie' : d === 0 ? 'Par' : d === 1 ? 'Bogey' : d === 2 ? 'Doble bogey' : d === 3 ? 'Triple bogey' : `+${d}`;
+  }
+
   /** Los toques dentro de la tarjeta-resumen nunca llegan al swipe del hoyo. */
   isolate(e: Event): void {
     e.stopPropagation();
