@@ -6,17 +6,6 @@
       <h1>Histórico</h1>
       <p class="page-sub">{{ filtered().length }} de {{ rounds().length }} partidas</p>
     </div>
-    <label class="sortsel">
-      <span>Ordenar</span>
-      <select [ngModel]="sort()" (ngModelChange)="sort.set($event)" aria-label="Ordenar partidas">
-        <option value="date-desc">Fecha ↓ recientes</option>
-        <option value="date-asc">Fecha ↑ antiguas</option>
-        <option value="gross-asc">Golpes: menos primero</option>
-        <option value="gross-desc">Golpes: más primero</option>
-        <option value="hcp-desc">Puntos Hcp</option>
-        <option value="scr-desc">Puntos Scratch</option>
-      </select>
-    </label>
   </header>
 
   @if (error()) { <p class="msg error" role="alert">{{ error() }} <button type="button" class="link" (click)="load()">Reintentar</button></p> }
@@ -24,6 +13,10 @@
   <!-- Filtros: pastillas con scroll horizontal; el panel va fuera del scroll para no recortarse -->
   <div class="fwrap">
     <div class="filters" role="group" aria-label="Filtros">
+      <button type="button" class="fp sortbtn" [class.on]="sort() !== 'date-desc'" [class.open]="sortOpen()" [attr.aria-expanded]="sortOpen()" aria-haspopup="menu" aria-label="Ordenar partidas" (click)="toggleSort()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h5" /></svg>
+      </button>
+      <span class="sep" aria-hidden="true"></span>
       <label class="fp" [class.on]="course()">
         <span>Campo</span>
         <select [ngModel]="course()" (ngModelChange)="course.set($event)">
@@ -38,6 +31,17 @@
       }
       <button type="button" class="fp clear" [style.display]="filtersActive() ? 'inline-flex' : 'none'" (click)="clear()">Limpiar</button>
     </div>
+
+    @if (sortOpen()) {
+      <div class="fpanel sortmenu" role="menu" aria-label="Ordenar por" (click)="$event.stopPropagation()">
+        @for (o of sortOptions; track o.v) {
+          <button type="button" role="menuitemradio" [attr.aria-checked]="sort() === o.v" [class.sel]="sort() === o.v" (click)="pickSort(o.v)">
+            <span>{{ o.label }}</span>
+            @if (sort() === o.v) { <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg> }
+          </button>
+        }
+      </div>
+    }
 
     @if (openFilter(); as f) {
       <div class="fpanel" role="dialog" [attr.aria-label]="'Filtro ' + pillText()[f]">

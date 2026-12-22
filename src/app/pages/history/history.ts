@@ -78,6 +78,16 @@ export class History implements OnInit {
   /** Panel de rango abierto (uno a la vez). */
   readonly openFilter = signal<Filter | null>(null);
   readonly filterKeys: Filter[] = ['date', 'gross', 'hcp', 'scr'];
+  /** Menú de orden abierto (exclusivo con los paneles de rango). */
+  readonly sortOpen = signal(false);
+  readonly sortOptions: { v: Sort; label: string }[] = [
+    { v: 'date-desc', label: 'Fecha: recientes primero' },
+    { v: 'date-asc', label: 'Fecha: antiguas primero' },
+    { v: 'gross-asc', label: 'Golpes: menos primero' },
+    { v: 'gross-desc', label: 'Golpes: más primero' },
+    { v: 'hcp-desc', label: 'Puntos Hcp' },
+    { v: 'scr-desc', label: 'Puntos Scratch' },
+  ];
 
   readonly dateR = computed(() => range<string>(this.from() || null, this.to() || null));
   readonly grossR = computed(() => range<number>(this.grossMin(), this.grossMax()));
@@ -216,7 +226,18 @@ export class History implements OnInit {
   }
 
   toggleFilter(f: Filter): void {
+    this.sortOpen.set(false);
     this.openFilter.update((cur) => (cur === f ? null : f));
+  }
+
+  toggleSort(): void {
+    this.openFilter.set(null);
+    this.sortOpen.update((v) => !v);
+  }
+
+  pickSort(v: Sort): void {
+    this.sort.set(v);
+    this.sortOpen.set(false);
   }
 
   /** Borra solo el rango de un filtro. */
@@ -229,16 +250,21 @@ export class History implements OnInit {
 
   @HostListener('document:click', ['$event'])
   onDoc(e: Event): void {
-    if (this.openFilter() && !(e.target as HTMLElement | null)?.closest('.fwrap')) this.openFilter.set(null);
+    if ((this.openFilter() || this.sortOpen()) && !(e.target as HTMLElement | null)?.closest('.fwrap')) this.closeAll();
   }
 
   @HostListener('window:keydown.escape')
   onEsc(): void {
+    this.closeAll();
+  }
+
+  private closeAll(): void {
     this.openFilter.set(null);
+    this.sortOpen.set(false);
   }
 
   clear(): void {
-    this.openFilter.set(null);
+    this.closeAll();
     this.course.set('');
     this.from.set('');
     this.to.set('');
