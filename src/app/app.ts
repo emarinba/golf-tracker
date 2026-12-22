@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
 
@@ -32,6 +32,10 @@ export class App {
   ]);
 
   constructor() {
+    // El router puede reescribir la URL inicial con el fragmento de OAuth: lo limpiamos al terminar cada navegación.
+    this.router.events.subscribe((e) => {
+      if (e instanceof NavigationEnd) this.auth.cleanOAuthUrl();
+    });
     // Si la sesión se pierde (expiración, otra pestaña), fuera de las zonas internas.
     effect(() => {
       if (!this.auth.loading() && !this.auth.user()) {

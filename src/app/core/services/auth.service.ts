@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Session } from '@supabase/supabase-js';
+import { safeInternalPath } from '../utils/safe-path';
 import { SupabaseService } from './supabase.service';
 
 export interface Profile {
@@ -16,12 +17,15 @@ export class AuthService {
   private readonly _profile = signal<Profile | null>(null);
   private readonly _ready = signal(false);
   private readonly _sessionChecked = signal(false);
+  private readonly _oauthError = signal<string | null>(null);
   private readonly _profileError = signal<string | null>(null);
 
   readonly session = this._session.asReadonly();
   readonly profile = this._profile.asReadonly();
   /** true cuando ya se conoce la sesión y (si la hay) el perfil. */
   readonly ready = this._ready.asReadonly();
+  /** Error devuelto por Google/Supabase al volver del flujo OAuth (si lo hubo). */
+  readonly oauthError = this._oauthError.asReadonly();
   /** true hasta que se sabe si hay sesión guardada (no espera al perfil). */
   readonly loading = computed(() => !this._sessionChecked());
   /** Motivo por el que no se pudo cargar el perfil (RLS, fila inexistente, red…). */
@@ -43,6 +47,7 @@ export class AuthService {
       .getSession()
       .then(async ({ data }) => {
         this._session.set(data.session);
+        this.cleanOAuthUrl();
         this._sessionChecked.set(true);
         resolveSession();
         await this.loadProfile(data.session?.user.id ?? null);
@@ -63,6 +68,31 @@ export class AuthService {
         this.profileLoad = this.loadProfile(uid);
       }, 0);
     });
+  }
+
+  /**
+   * Tras volver de Google, supabase-js (detectSessionInUrl) consume `#access_token=…`
+   * o `?code=…`. Si algo quedara en la barra de direcciones, lo quitamos con
+   * replaceState (sin recargar ni añadir entrada al historial). También recoge el error
+   * de OAuth, si lo hay, para mostrarlo en /auth. Es idempotente: se puede llamar siempre.
+   */
+  cleanOAuthUrl(): void {
+    if (typeof window === 'undefined') return;
+    const { hash, search, pathname } = window.location;
+    const h = new URLSearchParams(hash.replace(/^#/, ''));
+    const q = new URLSearchParams(search);
+    const hashKeys = ['access_token', 'refresh_token', 'provider_token', 'provider_refresh_token', 'expires_in', 'expires_at', 'token_type', 'type', 'error', 'error_code', 'error_description'];
+    const queryKeys = ['code', 'error', 'error_code', 'error_description'];
+    const dirtyHash = hashKeys.some((k) => h.has(k));
+    const dirtyQuery = queryKeys.some((k) => q.has(k));
+    if (!dirtyHash && !dirtyQuery) return;
+
+    const err = h.get('error_description') ?? q.get('error_description');
+    if (err) this._oauthError.set(`No se pudo iniciar sesión con Google: ${err}`);
+
+    queryKeys.forEach((k) => q.delete(k));
+    const qs = q.toString();
+    window.history.replaceState(window.history.state, '', pathname + (qs ? `?${qs}` : ''));
   }
 
   /** Espera solo a saber si hay sesión (guards de acceso y landing). */
@@ -139,7 +169,7 @@ export class AuthService {
    * La URL resultante debe estar en Supabase → Authentication → URL Configuration → Redirect URLs.
    */
   async signInWithGoogle(redirectPath = '/round'): Promise<string | null> {
-    const path = redirectPath.startsWith('/') && !redirectPath.startsWith('//') ? redirectPath : '/round';
+    const path = safeInternalPath(redirectPath, '/round');
     const { error } = await this.supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin + path },

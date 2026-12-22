@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { safeInternalPath } from '../../core/utils/safe-path';
 
 @Component({
   selector: 'app-auth',
@@ -13,22 +14,19 @@ export class Auth {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly redirect = this.safeRedirect(this.route.snapshot.queryParamMap.get('redirect'));
+  private readonly redirect = safeInternalPath(this.route.snapshot.queryParamMap.get('redirect'));
 
   readonly mode = signal<'login' | 'register'>(this.route.snapshot.queryParamMap.get('mode') === 'register' ? 'register' : 'login');
   readonly loading = signal(false);
   readonly googleLoading = signal(false);
-  readonly error = signal<string | null>(null);
+  /** Arranca con el error de un retorno fallido de OAuth, si lo hubo. */
+  readonly error = signal<string | null>(this.auth.oauthError());
   readonly info = signal<string | null>(
     this.route.snapshot.queryParamMap.get('reason') === 'login' ? 'Inicia sesión para acceder a esa sección.' : null,
   );
 
   email = '';
   password = '';
-
-  private safeRedirect(url: string | null): string {
-    return url && url.startsWith('/') && !url.startsWith('//') ? url : '/round';
-  }
 
   setMode(mode: 'login' | 'register'): void {
     this.mode.set(mode);
