@@ -29,6 +29,13 @@ export interface RoundStats {
   cols: CardCol[];
 }
 
+/** Título de una ficha: «Nombre — Campo» o solo el campo si la partida no tiene nombre. */
+export function roundTitle(r: { name?: string | null; courses?: { name?: string } | null }): string {
+  const course = r.courses?.name ?? 'Campo';
+  const name = r.name?.trim();
+  return name ? `${name} — ${course}` : course;
+}
+
 export type HoleRow = { hole: Hole; score: Score };
 
 export function resultOf(par: number, strokes: number | null, pickedUp: boolean): Result {

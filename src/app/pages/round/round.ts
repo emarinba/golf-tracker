@@ -10,7 +10,7 @@ import { UiService } from '../../core/services/ui.service';
 import { RoundStatsService } from '../../core/services/round-stats.service';
 import { CardTable } from '../../shared/card-table';
 import { RoundCard } from '../../shared/round-card';
-import { CardCol, RoundStats, buildCard } from '../../core/utils/round-stats';
+import { CardCol, RoundStats, buildCard, roundTitle } from '../../core/utils/round-stats';
 import { CoursesService } from '../../core/services/courses.service';
 import { RoundsService } from '../../core/services/rounds.service';
 
@@ -84,6 +84,8 @@ export class Round implements OnInit, OnDestroy {
   readonly starting = signal(false);
   /** Fecha de la partida (yyyy-mm-dd, hora local); por defecto hoy. */
   readonly playDate = signal(Round.today());
+  /** Nombre opcional de la partida. */
+  readonly roundName = signal('');
   readonly today = Round.today();
 
   private static today(): string {
@@ -334,6 +336,7 @@ export class Round implements OnInit, OnDestroy {
     this.setupOverrides.set({});
     this.hpOverride.set(null);
     this.playDate.set(Round.today());
+    this.roundName.set('');
     const g = String(this.auth.profile()?.['sex'] ?? this.auth.profile()?.['gender'] ?? '').toLowerCase();
     this.sex.set(/^(f|w|mujer|dama|woman|female|women)/.test(g) ? 'women' : 'men');
     this.view.set('setup');
@@ -463,6 +466,7 @@ export class Round implements OnInit, OnDestroy {
         exactHandicap: hcp,
         playingHandicap: ph,
         playedAt: this.playedAtIso(),
+        name: this.roundName().trim() || null,
         holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: this.setupOverrides()[h.hole_number] ?? extra.get(h.hole_number) ?? 0 })),
       });
       this.storeSex(detail.round.id, sex);
@@ -930,7 +934,7 @@ export class Round implements OnInit, OnDestroy {
   }
 
   courseName(r: RoundModel): string {
-    return r.courses?.name ?? 'Campo';
+    return roundTitle(r);
   }
 
   private msg(e: unknown): string {

@@ -160,3 +160,4 @@ h2 { margin-top: 1.25rem; }
 .kbtn { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; &:hover, &.on { background: rgba(20, 83, 45, 0.1); } }
 .kmenu { position: absolute; z-index: 30; top: calc(100% + 0.125rem); right: 0; min-width: 9.5rem; display: flex; flex-direction: column; padding: 0.25rem; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 12px 32px rgba(15, 31, 23, 0.22);
   button { font: inherit; font-size: 0.875rem; font-weight: 600; text-align: left; padding: 0.6rem 0.75rem; border: 0; border-radius: 0.625rem; background: none; cursor: pointer; color: var(--ink); &:hover { background: var(--green-100); } &.danger { color: var(--danger); &:hover { background: var(--danger-bg); } } } }
+.opt { font-weight: 400; color: var(--muted); }

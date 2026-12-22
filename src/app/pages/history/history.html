@@ -24,6 +24,9 @@
           @for (c of courses(); track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }
         </select>
       </label>
+      <button type="button" class="fp btn-fp" [class.on]="nameQuery().trim()" [class.open]="nameOpen()" [attr.aria-expanded]="nameOpen()" (click)="toggleName()">
+        {{ namePill() }} <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
       @for (f of filterKeys; track f) {
         <button type="button" class="fp btn-fp" [class.on]="active()[f]" [class.open]="openFilter() === f" [attr.aria-expanded]="openFilter() === f" (click)="toggleFilter(f)">
           {{ pillText()[f] }} <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -31,6 +34,16 @@
       }
       <button type="button" class="fp clear" [style.display]="filtersActive() ? 'inline-flex' : 'none'" (click)="clear()">Limpiar</button>
     </div>
+
+    @if (nameOpen()) {
+      <div class="fpanel namepanel" role="dialog" aria-label="Filtro por nombre">
+        <label>Nombre contiene<input type="text" autocomplete="off" placeholder="Ej. Torneo" [ngModel]="nameQuery()" (ngModelChange)="nameQuery.set($event ?? '')" (keydown.enter)="nameOpen.set(false)" /></label>
+        <div class="fp-actions">
+          <button type="button" class="link" (click)="nameQuery.set('')">Borrar</button>
+          <button type="button" class="btn small" (click)="nameOpen.set(false)">Listo</button>
+        </div>
+      </div>
+    }
 
     @if (sortOpen()) {
       <div class="fpanel sortmenu" role="menu" aria-label="Ordenar por" (click)="$event.stopPropagation()">

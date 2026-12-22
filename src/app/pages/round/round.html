@@ -94,6 +94,11 @@
           <input type="date" [ngModel]="playDate()" (ngModelChange)="playDate.set($event || today)" />
         </label>
 
+        <label>
+          Nombre de la partida <small class="opt">(opcional)</small>
+          <input type="text" maxlength="60" autocomplete="off" placeholder="Ej. Torneo social, Prácticas…" [ngModel]="roundName()" (ngModelChange)="roundName.set($event ?? '')" />
+        </label>
+
         @if (selectedCourse(); as c) {
           <div class="group">
             <span class="lbl">Barras</span>
@@ -203,7 +208,7 @@
         <div class="phead">
           <button type="button" class="back" (click)="backToList()">← Partidas</button>
           <div class="ptitle">
-            <strong>{{ round()?.courses?.name ?? 'Partida' }}</strong>
+            <strong>{{ round() ? courseName(round()!) : 'Partida' }}</strong>
             <span>{{ player() ? teeLabel[player()!.tee_color] : '' }} · Hcp juego {{ player()?.playing_handicap }}@if (round()?.status === 'completed') { · Terminada }</span>
           </div>
           @if (saveState() === 'error') { <span class="save err" role="alert">Sin guardar</span> }

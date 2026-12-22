@@ -26,6 +26,11 @@ function range<T extends string | number>(lo: T | null, hi: T | null): [T | null
   return lo !== null && hi !== null && lo > hi ? [hi, lo] : [lo, hi];
 }
 
+/** Minúsculas y sin tildes, para comparar nombres. */
+function fold(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 function inRange<T extends string | number>(v: T, [lo, hi]: [T | null, T | null]): boolean {
   return (lo === null || v >= lo) && (hi === null || v <= hi);
 }
@@ -80,6 +85,13 @@ export class History implements OnInit {
   readonly filterKeys: Filter[] = ['date', 'gross', 'hcp', 'scr'];
   /** Menú de orden abierto (exclusivo con los paneles de rango). */
   readonly sortOpen = signal(false);
+  /** Filtro por nombre de partida (coincidencia parcial, sin mayúsculas ni tildes). */
+  readonly nameQuery = signal('');
+  readonly nameOpen = signal(false);
+  readonly namePill = computed(() => {
+    const q = this.nameQuery().trim();
+    return q ? `Nombre: «${q.length > 14 ? q.slice(0, 13) + '…' : q}»` : 'Nombre';
+  });
   readonly sortOptions: { v: Sort; label: string }[] = [
     { v: 'date-desc', label: 'Fecha: recientes primero' },
     { v: 'date-asc', label: 'Fecha: antiguas primero' },
@@ -120,18 +132,20 @@ export class History implements OnInit {
   );
 
   readonly filtersActive = computed(
-    () => !!(this.course() || this.from() || this.to()) || [this.grossMin(), this.grossMax(), this.hcpMin(), this.hcpMax(), this.scrMin(), this.scrMax()].some((v) => v !== null) || this.sort() !== 'date-desc',
+    () => !!(this.course() || this.nameQuery().trim() || this.from() || this.to()) || [this.grossMin(), this.grossMax(), this.hcpMin(), this.hcpMax(), this.scrMin(), this.scrMax()].some((v) => v !== null) || this.sort() !== 'date-desc',
   );
 
   readonly filtered = computed(() => {
     const st = this.stats();
     const course = this.course();
+    const nameQ = fold(this.nameQuery().trim());
     const dateR = this.dateR();
     const grossR = this.grossR();
     const hcpR = this.hcpR();
     const scrR = this.scrR();
     const list = this.rounds().filter((r) => {
       if (course && r.course_id !== course) return false;
+      if (nameQ && !fold(r.name ?? '').includes(nameQ)) return false;
       if (!inRange(dayOf(r.created_at), dateR)) return false;
       if (this.needsStats()) {
         const s = st[r.id];
@@ -163,7 +177,7 @@ export class History implements OnInit {
 
   /** Clave de filtros/orden (sin los resúmenes, que llegan por tandas y no deben reiniciar el scroll). */
   private readonly filterKey = computed(() =>
-    JSON.stringify([this.course(), this.from(), this.to(), this.grossMin(), this.grossMax(), this.hcpMin(), this.hcpMax(), this.scrMin(), this.scrMax(), this.sort()]),
+    JSON.stringify([this.course(), this.nameQuery(), this.from(), this.to(), this.grossMin(), this.grossMax(), this.hcpMin(), this.hcpMax(), this.scrMin(), this.scrMax(), this.sort()]),
   );
   private readonly resetPaging = effect(() => {
     this.filterKey(); // al cambiar filtros/orden, vuelve a la primera página
@@ -225,13 +239,21 @@ export class History implements OnInit {
     }
   }
 
+  toggleName(): void {
+    this.openFilter.set(null);
+    this.sortOpen.set(false);
+    this.nameOpen.update((v) => !v);
+  }
+
   toggleFilter(f: Filter): void {
     this.sortOpen.set(false);
+    this.nameOpen.set(false);
     this.openFilter.update((cur) => (cur === f ? null : f));
   }
 
   toggleSort(): void {
     this.openFilter.set(null);
+    this.nameOpen.set(false);
     this.sortOpen.update((v) => !v);
   }
 
@@ -250,7 +272,7 @@ export class History implements OnInit {
 
   @HostListener('document:click', ['$event'])
   onDoc(e: Event): void {
-    if ((this.openFilter() || this.sortOpen()) && !(e.target as HTMLElement | null)?.closest('.fwrap')) this.closeAll();
+    if ((this.openFilter() || this.sortOpen() || this.nameOpen()) && !(e.target as HTMLElement | null)?.closest('.fwrap')) this.closeAll();
   }
 
   @HostListener('window:keydown.escape')
@@ -261,11 +283,13 @@ export class History implements OnInit {
   private closeAll(): void {
     this.openFilter.set(null);
     this.sortOpen.set(false);
+    this.nameOpen.set(false);
   }
 
   clear(): void {
     this.closeAll();
     this.course.set('');
+    this.nameQuery.set('');
     this.from.set('');
     this.to.set('');
     [this.grossMin, this.grossMax, this.hcpMin, this.hcpMax, this.scrMin, this.scrMax].forEach((s) => s.set(null));

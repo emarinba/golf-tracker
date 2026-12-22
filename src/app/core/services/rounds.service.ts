@@ -26,8 +26,7 @@ export class RoundsService {
 
   /** Crea ronda + jugador + una fila de score por hoyo jugado. */
   async createRound(input: NewRoundInput): Promise<RoundDetail> {
-    const round: Round = unwrap(
-      await this.db
+    const res = await this.db
         .from('rounds')
         .insert({
           created_by: input.userId,
@@ -36,10 +35,16 @@ export class RoundsService {
           status: 'in_progress',
           // Única columna de fecha conocida: created_at (por defecto now()); se fija solo si se eligió otro día.
           ...(input.playedAt ? { created_at: input.playedAt } : {}),
+          // Solo se envía si hay nombre: las BD sin la columna `name` siguen creando partidas sin nombre.
+          ...(input.name ? { name: input.name } : {}),
         })
         .select()
-        .single(),
-    );
+        .single();
+    if (res.error && input.name && /name/i.test(res.error.message)) {
+      console.error('[Golfty] createRound name', res.error);
+      throw new Error('No se pudo guardar el nombre: falta la columna «name» en «rounds». Ejecuta supabase/migrations/rounds_name.sql en Supabase.');
+    }
+    const round: Round = unwrap(res);
     try {
       const player: RoundPlayer = unwrap(
         await this.db

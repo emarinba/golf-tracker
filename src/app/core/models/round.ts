@@ -18,6 +18,8 @@ export interface Round {
   holes_played: 9 | 18;
   status: RoundStatus;
   created_at: string;
+  /** Nombre opcional de la partida (torneo, prácticas…). Columna `name` de `rounds`. */
+  name?: string | null;
   /** Relaciones embebidas (según el select). */
   courses?: Pick<Course, 'id' | 'name'> & Partial<Course> | null;
   round_players?: RoundPlayer[];
@@ -45,6 +47,8 @@ export interface NewRoundInput {
   playingHandicap: number;
   /** Fecha de la partida (ISO) si no es hoy; si falta se usa la fecha del servidor (created_at). */
   playedAt?: string;
+  /** Nombre opcional (ya recortado); null/ausente = sin nombre. */
+  name?: string | null;
   /** Hoyos que se juegan, con los golpes de ventaja iniciales de cada uno. */
   holes: { id: string; hole_number: number; extra: number }[];
 }

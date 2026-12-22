@@ -3,7 +3,7 @@ import { Component, HostListener, computed, inject, input, output } from '@angul
 import { TEE_LABEL } from '../core/models/course';
 import { Round } from '../core/models/round';
 import { UiService } from '../core/services/ui.service';
-import { RoundStats } from '../core/utils/round-stats';
+import { RoundStats, roundTitle } from '../core/utils/round-stats';
 import { CardTable } from './card-table';
 
 /** Ficha compacta de una partida finalizada: resumen arriba y tarjeta de golf desplegable. */
@@ -14,7 +14,7 @@ import { CardTable } from './card-table';
     <div class="rcard" [class.open]="open()">
       <div class="rhead" role="button" tabindex="0" [attr.aria-expanded]="open()" (click)="toggle.emit()" (keydown.enter)="toggle.emit()">
         <div class="info">
-          <strong>{{ round().courses?.name ?? 'Campo' }}</strong>
+          <strong [title]="title()">{{ title() }}</strong>
           <span class="sub">{{ round().created_at | date: 'dd/MM/yyyy' }} · {{ tee() }} · {{ round().holes_played }} hoyos</span>
           @if (stats(); as st) {
             <span class="chips">
@@ -83,6 +83,7 @@ export class RoundCard {
   readonly remove = output<void>();
 
   readonly menuOpen = computed(() => this.ui.menuOpen() === this.round().id);
+  readonly title = computed(() => roundTitle(this.round()));
   readonly tee = computed(() => {
     const t = this.round().round_players?.[0]?.tee_color;
     return t ? TEE_LABEL[t] : '';
