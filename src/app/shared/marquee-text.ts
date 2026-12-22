@@ -33,11 +33,12 @@ const MIN_SECONDS = 6;
   `,
   styles: `
     :host { display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
-    .win { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
-    .base { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Misma caja y mismo line-height en estático y en bucle: sin saltos ni recortes verticales */
+    .win { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; max-width: 100%; min-height: 1.25em; overflow: hidden; white-space: nowrap; line-height: inherit; }
+    .base { display: block; flex: 1 1 auto; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: inherit; }
     .base.hide { visibility: hidden; }
-    .track { position: absolute; left: 0; top: 0; display: inline-flex; width: max-content; animation: marquee var(--dur, 10s) linear infinite; will-change: transform; }
-    .seg { flex: 0 0 auto; white-space: nowrap; padding-right: 2.5rem; }
+    .track { position: absolute; left: 0; top: 0; bottom: 0; height: 100%; display: inline-flex; align-items: center; width: max-content; line-height: inherit; animation: marquee var(--dur, 10s) linear infinite; will-change: transform; }
+    .seg { display: block; flex: 0 0 auto; white-space: nowrap; line-height: inherit; padding: 0 2.5rem 0 0; }
     @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
     @media (prefers-reduced-motion: reduce) { .track { animation: none; } }
   `,
