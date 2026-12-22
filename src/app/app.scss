@@ -17,7 +17,7 @@
 .who { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
 
 .content { max-width: 60rem; margin: 0 auto; padding: 1rem; padding-bottom: 2rem; }
-.content.has-nav { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+.content.has-nav { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); } /* hueco para la píldora y el menú ⋮ de la última ficha */
 /* Partida en curso: sin cabecera global y sin barras flotantes; la navegación queda al final del flujo */
 .content.focus { padding-top: calc(0.75rem + env(safe-area-inset-top)); padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 .pill.auto { transform: translate(-50%, 160%); opacity: 0; pointer-events: none; transition: transform 0.25s ease, opacity 0.25s ease; &.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; } }
