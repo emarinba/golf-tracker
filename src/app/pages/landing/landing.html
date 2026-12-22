@@ -1,6 +1,8 @@
 <section class="hero">
-  <span class="logo" aria-hidden="true">⛳</span>
-  <h1>{{ appName }}</h1>
+  <span class="badge">
+    <img src="brand/logoweb.jpg" [alt]="appName" width="800" height="333" />
+  </span>
+  <h1 class="sr">{{ appName }}</h1>
   <p class="lead">Tu tarjeta de golf, simple y siempre contigo.</p>
   <div class="cta">
     <a class="btn big light" routerLink="/auth" [queryParams]="{ mode: 'login' }">Iniciar sesión</a>

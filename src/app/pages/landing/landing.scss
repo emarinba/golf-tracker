@@ -4,7 +4,11 @@
   box-shadow: 0 20px 50px rgba(20, 83, 45, 0.25);
   h1 { color: #fff; font-size: 2.75rem; letter-spacing: -0.03em; margin: 0.5rem 0 0.25rem; }
 }
-.logo { font-size: 2.5rem; }
+.badge {
+  display: inline-block; background: #fff; border-radius: 24px; padding: 0.75rem 1.25rem; margin-bottom: 1rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  img { display: block; height: 4.5rem; width: auto; max-width: 100%; object-fit: contain; }
+}
 .lead { font-size: 1.125rem; opacity: 0.92; margin: 0 auto 2rem; max-width: 24rem; }
 .cta { display: flex; flex-direction: column; gap: 0.75rem; max-width: 20rem; margin: 0 auto; }
 .btn.light { background: #fff; color: var(--green-900); border-color: #fff; text-decoration: none; text-align: center; }

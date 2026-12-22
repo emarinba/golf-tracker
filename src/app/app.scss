@@ -4,12 +4,14 @@
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
   padding: 0.75rem 1rem; padding-top: calc(0.75rem + env(safe-area-inset-top));
-  background: rgba(245, 247, 246, 0.85);
+  /* Blanco para que el fondo del logo (casi blanco) no se note como un recuadro */
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 800; font-size: 1.125rem; letter-spacing: -0.02em; color: var(--green-900); }
-.mark { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--accent), var(--green-900)); }
+.brand { display: inline-flex; align-items: center; }
+/* Sin deformar ni recortar: la altura manda y el ancho se calcula por proporción */
+.logo { display: block; height: 2rem; width: auto; max-width: 40vw; object-fit: contain; }
 .session { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .who { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
 
@@ -42,7 +44,7 @@
 .splash {
   position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem;
   background: var(--bg);
-  .mark.big { width: 2.25rem; height: 2.25rem; animation: pulse 1.2s ease-in-out infinite; }
+  .icon { width: 4.5rem; height: 4.5rem; border-radius: 22%; box-shadow: var(--shadow); animation: pulse 1.2s ease-in-out infinite; }
   .name { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; color: var(--green-900); }
 }
 @keyframes pulse { 0%, 100% { transform: scale(0.9); opacity: 0.7; } 50% { transform: scale(1.1); opacity: 1; } }

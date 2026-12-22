@@ -1,13 +1,15 @@
 @if (auth.loading()) {
   <div class="splash" role="status" aria-label="Cargando">
-    <span class="mark big" aria-hidden="true"></span>
+    <img class="icon" src="brand/icon-192.png" alt="" width="96" height="96" />
     <span class="name">{{ appName }}</span>
   </div>
 }
 
 @if (auth.user()) {
   <header class="topbar">
-    <span class="brand"><span class="mark" aria-hidden="true"></span>{{ appName }}</span>
+    <a class="brand" routerLink="/round" [attr.aria-label]="appName">
+      <img class="logo" src="brand/logoweb.jpg" [alt]="appName" width="800" height="333" />
+    </a>
     <span class="session">
       <span class="who" [title]="auth.email() ?? ''">{{ auth.email() }}</span>
       <button type="button" class="btn small ghost" (click)="signOut()">Salir</button>

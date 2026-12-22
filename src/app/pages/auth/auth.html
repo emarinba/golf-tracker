@@ -1,4 +1,8 @@
-@if (!auth.user()) { <a class="back" routerLink="/">← Inicio</a> }
+@if (!auth.user()) {
+  <a class="brandlink" routerLink="/" aria-label="Golfty — inicio">
+    <img src="brand/logoweb.jpg" alt="Golfty" width="800" height="333" />
+  </a>
+}
 <h1>{{ auth.user() ? 'Perfil' : mode() === 'login' ? 'Iniciar sesión' : 'Crear cuenta' }}</h1>
 
 @if (!auth.ready()) {
