@@ -18,47 +18,6 @@
     </span>
   </ng-template>
 
-  <ng-template #cardTpl let-cols let-interactive="interactive">
-            <div class="sc-scroll" tabindex="0" aria-label="Tarjeta de golf">
-              <table class="sc">
-                <tbody>
-                  <tr class="r-head">
-                    <th scope="row">Hoyo</th>
-                    @for (c of cols; track $index) {
-                      <th [class]="'k-' + c.kind" [class.cur]="c.current" (click)="interactive && c.index >= 0 && goto(c.index)">{{ c.label }}</th>
-                    }
-                  </tr>
-                  <tr>
-                    <th scope="row">Par</th>
-                    @for (c of cols; track $index) { <td [class]="'k-' + c.kind" [class.cur]="c.current">{{ c.par }}</td> }
-                  </tr>
-                  <tr>
-                    <th scope="row">Hcp</th>
-                    @for (c of cols; track $index) { <td [class]="'k-' + c.kind" [class.cur]="c.current">{{ c.idx }}</td> }
-                  </tr>
-                  <tr>
-                    <th scope="row">★</th>
-                    @for (c of cols; track $index) { <td [class]="'k-' + c.kind + ' star'" [class.cur]="c.current">{{ c.stars }}</td> }
-                  </tr>
-                  <tr class="r-strokes">
-                    <th scope="row">Golpes</th>
-                    @for (c of cols; track $index) {
-                      <td [class]="'k-' + c.kind" [class.cur]="c.current"><span [class]="'res res-' + c.result">{{ c.strokes }}</span></td>
-                    }
-                  </tr>
-                  <tr>
-                    <th scope="row">Pts Hcp</th>
-                    @for (c of cols; track $index) { <td [class]="'k-' + c.kind" [class.cur]="c.current">{{ c.ptsH ?? '' }}</td> }
-                  </tr>
-                  <tr>
-                    <th scope="row">Pts Scr</th>
-                    @for (c of cols; track $index) { <td [class]="'k-' + c.kind" [class.cur]="c.current">{{ c.ptsS ?? '' }}</td> }
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-  </ng-template>
-
   @if (error()) { <p class="msg error" role="alert">{{ error() }}</p> }
 
   @switch (view()) {
@@ -98,37 +57,16 @@
           <p class="card">Aún no has terminado ninguna partida.</p>
         } @else {
           <ul class="list">
-            @for (r of finished(); track r.id) {
-              <li class="rcard" [class.open]="openCard() === r.id">
-                <div class="rhead" role="button" tabindex="0" [attr.aria-expanded]="openCard() === r.id" (click)="toggleCard(r.id)" (keydown.enter)="toggleCard(r.id)">
-                  <div class="info">
-                    <strong>{{ courseName(r) }}</strong>
-                    <span class="sub">{{ r.created_at | date: 'dd/MM/yyyy' }} · {{ teeOf(r) }} · {{ r.holes_played }} hoyos</span>
-                    @if (stats()[r.id]; as st) {
-                      <span class="chips">
-                        <span><b>{{ st.gross }}</b> golpes</span>
-                        <span><b>{{ st.stableford }}</b> hcp</span>
-                        <span><b>{{ st.scratch }}</b> scr</span>
-                      </span>
-                    }
-                  </div>
-                  <div class="rt">
-                  <svg class="chev" [class.up]="openCard() === r.id" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                  <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: true }" />
-                  </div>
-                </div>
-                @if (openCard() === r.id) {
-                  <div class="rbody">
-                    @if (stats()[r.id]; as st) {
-                      <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: st.cols, interactive: false }" />
-                    } @else {
-                      <p class="sub">Cargando tarjeta…</p>
-                    }
-                  </div>
-                }
+            @for (r of recentTop(); track r.id) {
+              <li>
+                <app-round-card
+                  [round]="r" [stats]="stats()[r.id]" [open]="openCard() === r.id"
+                  (toggle)="toggleCard(r.id)" (openRound)="resume(r)" (remove)="remove(r)"
+                />
               </li>
             }
           </ul>
+          <a class="histlink" routerLink="/history">Ver histórico completo →</a>
         }
       }
     }
@@ -430,7 +368,7 @@
       <div class="dock" (touchstart)="isolate($event)" (touchmove)="isolate($event)" (touchend)="isolate($event)">
         @if (summaryOpen()) {
           <div class="sheet">
-            <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: card(), interactive: true }" />
+            <app-card-table [cols]="card()" [interactive]="true" (pick)="goto($event)" />
             <p class="legend">
               <span class="res res-eagle">●</span> Eagle o mejor
               <span class="res res-birdie">●</span> Birdie

@@ -1,0 +1,68 @@
+@if (!auth.ready()) {
+  <p>Cargando…</p>
+} @else {
+  <a class="back" routerLink="/round">← Mis partidas</a>
+  <h1>Histórico</h1>
+  <p class="sub">{{ filtered().length }} de {{ rounds().length }} partidas</p>
+
+  @if (error()) { <p class="msg error" role="alert">{{ error() }} <button type="button" class="link" (click)="load()">Reintentar</button></p> }
+
+  <!-- Filtros en pastillas (scroll horizontal sin barra) -->
+  <div class="filters" role="group" aria-label="Filtros">
+    <label class="fp" [class.on]="course()">
+      <span>Campo</span>
+      <select [ngModel]="course()" (ngModelChange)="course.set($event)">
+        <option value="">Todos</option>
+        @for (c of courses(); track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }
+      </select>
+    </label>
+    <label class="fp" [class.on]="from()"><span>Desde</span><input type="date" [ngModel]="from()" (ngModelChange)="from.set($event || '')" /></label>
+    <label class="fp" [class.on]="to()"><span>Hasta</span><input type="date" [ngModel]="to()" (ngModelChange)="to.set($event || '')" /></label>
+    <label class="fp num" [class.on]="grossMin() !== null"><span>Golpes más de</span><input type="number" inputmode="numeric" min="0" [ngModel]="grossMin()" (ngModelChange)="setNum(grossMin, $event)" /></label>
+    <label class="fp num" [class.on]="grossMax() !== null"><span>Golpes menos de</span><input type="number" inputmode="numeric" min="0" [ngModel]="grossMax()" (ngModelChange)="setNum(grossMax, $event)" /></label>
+    <label class="fp num" [class.on]="hcpMin() !== null"><span>Hcp mín.</span><input type="number" inputmode="numeric" min="0" [ngModel]="hcpMin()" (ngModelChange)="setNum(hcpMin, $event)" /></label>
+    <label class="fp num" [class.on]="hcpMax() !== null"><span>Hcp máx.</span><input type="number" inputmode="numeric" min="0" [ngModel]="hcpMax()" (ngModelChange)="setNum(hcpMax, $event)" /></label>
+    <label class="fp num" [class.on]="scrMin() !== null"><span>Scratch mín.</span><input type="number" inputmode="numeric" min="0" [ngModel]="scrMin()" (ngModelChange)="setNum(scrMin, $event)" /></label>
+    <label class="fp num" [class.on]="scrMax() !== null"><span>Scratch máx.</span><input type="number" inputmode="numeric" min="0" [ngModel]="scrMax()" (ngModelChange)="setNum(scrMax, $event)" /></label>
+    <label class="fp" [class.on]="sort() !== 'date-desc'">
+      <span>Orden</span>
+      <select [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+        <option value="date-desc">Fecha ↓ (recientes)</option>
+        <option value="date-asc">Fecha ↑ (antiguas)</option>
+        <option value="gross-asc">Golpes (menos primero)</option>
+        <option value="gross-desc">Golpes (más primero)</option>
+        <option value="hcp-desc">Puntos Hcp</option>
+        <option value="scr-desc">Puntos Scratch</option>
+      </select>
+    </label>
+    <button type="button" class="fp clear" [style.visibility]="filtersActive() ? 'visible' : 'hidden'" (click)="clear()">Limpiar</button>
+  </div>
+
+  @if (needsStats() && statsLoading()) { <p class="hint">Calculando resúmenes…</p> }
+  @if (statsError()) {
+    <p class="msg error" role="alert">No se pudieron calcular los resúmenes: {{ statsError() }} <button type="button" class="link" (click)="loadStats()">Reintentar</button></p>
+  }
+
+  @if (loading()) {
+    <p>Cargando partidas…</p>
+  } @else if (filtered().length === 0) {
+    <div class="empty">
+      <p>{{ rounds().length === 0 ? 'Aún no has terminado ninguna partida.' : 'Ninguna partida coincide con los filtros.' }}</p>
+      @if (filtersActive()) { <button type="button" class="btn small" (click)="clear()">Limpiar filtros</button> }
+    </div>
+  } @else {
+    <ul class="list">
+      @for (r of shown(); track r.id) {
+        <li>
+          <app-round-card
+            [round]="r" [stats]="stats()[r.id]" [open]="openCard() === r.id"
+            (toggle)="toggle(r.id)" (openRound)="open(r)" (remove)="remove(r)"
+          />
+        </li>
+      }
+    </ul>
+    <div #sentinel class="sentinel" aria-hidden="true">
+      @if (hasMore()) { <span class="hint">Cargando más…</span> }
+    </div>
+  }
+}
