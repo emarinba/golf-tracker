@@ -34,6 +34,16 @@ const SWIPE_RATIO = 1.5;
 type Result = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'none';
 
 /** Celda de la tarjeta de golf: un hoyo, un subtotal (Ida/Vuelta) o el Total. */
+/** Resumen de una partida del listado. */
+export interface RoundStats {
+  done: number;
+  total: number;
+  gross: number;
+  stableford: number;
+  scratch: number;
+  cols: CardCol[];
+}
+
 export interface CardCol {
   kind: 'hole' | 'sub' | 'total';
   label: string;
@@ -183,14 +193,15 @@ export class Round implements OnInit, OnDestroy {
   readonly allDone = computed(() => this.totals().total > 0 && this.totals().done === this.totals().total);
 
   /** Columnas de la tarjeta: hoyos + subtotales Ida/Vuelta (solo con 18) + Total. */
-  readonly card = computed<CardCol[]>(() => {
-    const rows = this.rows();
-    const cur = this.idx();
+  readonly card = computed<CardCol[]>(() => this.buildCard(this.rows(), this.idx(), this.playSex()));
+
+  /** Columnas de tarjeta para cualquier partida (la actual o las del listado). */
+  buildCard(rows: { hole: Hole; score: Score }[], cur: number, sex: Sex): CardCol[] {
     const holeCols: CardCol[] = rows.map((r, i) => ({
       kind: 'hole',
       label: String(r.hole.hole_number),
       par: r.hole.par,
-      idx: String(this.idxOf(r.hole)),
+      idx: String(holeIndexFor(r.hole, sex)),
       stars: this.starText(r.score.extra_strokes) || (r.score.extra_strokes < 0 ? `−${-r.score.extra_strokes}` : ''),
       strokes: r.score.picked_up ? '✕' : r.score.strokes == null ? '' : String(r.score.strokes),
       ptsH: r.score.strokes == null && !r.score.picked_up ? null : this.points(r.hole.par, r.score),
@@ -214,7 +225,7 @@ export class Round implements OnInit, OnDestroy {
     };
     if (rows.length !== 18) return [...holeCols, sum('Total', 'total', 0, rows.length)];
     return [...holeCols.slice(0, 9), sum('Ida', 'sub', 0, 9), ...holeCols.slice(9), sum('Vuelta', 'sub', 9, 18), sum('Total', 'total', 0, 18)];
-  });
+  }
   readonly parTotal = computed(() => this.rows().reduce((a, r) => a + r.hole.par, 0));
 
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -303,11 +314,55 @@ export class Round implements OnInit, OnDestroy {
 
   // ================= Lista =================
 
+  /** Resumen (progreso, totales y tarjeta) por partida, calculado a partir de scores y hoyos. */
+  readonly stats = signal<Record<string, RoundStats>>({});
+  /** Partida reciente con la tarjeta desplegada. */
+  readonly openCard = signal<string | null>(null);
+
+  toggleCard(id: string): void {
+    this.openCard.update((cur) => (cur === id ? null : id));
+  }
+
+  private async loadStats(list: RoundModel[]): Promise<void> {
+    try {
+      const players = list.flatMap((r) => (r.round_players?.[0] ? [{ round: r, player: r.round_players[0] }] : []));
+      const [scores, courseHoles] = await Promise.all([
+        this.roundsSvc.listScores(players.map((p) => p.player.id)),
+        Promise.all([...new Set(list.map((r) => r.course_id))].map(async (id) => [id, await this.coursesSvc.getHoles(id)] as const)),
+      ]);
+      const holesBy = new Map(courseHoles);
+      const out: Record<string, RoundStats> = {};
+      for (const { round, player } of players) {
+        const mine = scores.filter((x) => x.round_player_id === player.id);
+        const pars = this.loadPars(round.id);
+        const byHole = new Map(mine.map((x) => [x.hole_number, x]));
+        const rows = (holesBy.get(round.course_id) ?? []).flatMap((hole) => {
+          const score = byHole.get(hole.hole_number);
+          return score ? [{ hole: { ...hole, par: pars[hole.hole_number] ?? hole.par }, score }] : [];
+        });
+        const t = totalsOf(rows.map((r) => ({ par: r.hole.par, strokes: r.score.strokes, pickedUp: r.score.picked_up, extra: r.score.extra_strokes })));
+        out[round.id] = {
+          done: t.done,
+          total: mine.length || round.holes_played,
+          gross: t.gross,
+          stableford: t.stableford,
+          scratch: t.scratch,
+          cols: this.buildCard(rows, -1, this.loadSex(round.id)),
+        };
+      }
+      this.stats.set(out);
+    } catch (e) {
+      console.error('[Golfty] loadStats', e); // el listado funciona igual, sin resúmenes
+    }
+  }
+
   async refreshList(): Promise<void> {
     const uid = this.auth.user()?.id;
     this.loading.set(true);
     try {
-      this.recent.set(uid ? await this.roundsSvc.listRecent(uid) : []);
+      const list = uid ? await this.roundsSvc.listRecent(uid) : [];
+      this.recent.set(list);
+      void this.loadStats(list);
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {

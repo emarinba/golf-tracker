@@ -71,6 +71,12 @@ export class RoundsService {
     }
   }
 
+  /** Scores de varios jugadores a la vez (para los resúmenes del listado). */
+  async listScores(playerIds: string[]): Promise<Score[]> {
+    if (!playerIds.length) return [];
+    return unwrap(await this.db.from('scores').select('*').in('round_player_id', playerIds).order('hole_number'));
+  }
+
   async getRound(roundId: string): Promise<RoundDetail> {
     const round: Round = unwrap(await this.db.from('rounds').select('*, courses(*)').eq('id', roundId).single());
     const player: RoundPlayer = unwrap(
