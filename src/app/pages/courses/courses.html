@@ -42,7 +42,12 @@
     <p class="hint">Distancias en metros.</p>
   }
 } @else {
-  <h1>Campos</h1>
+  <header class="page-head">
+    <div>
+      <h1>Campos</h1>
+      @if (!loading() && !error()) { <p class="page-sub">{{ courses().length }} {{ courses().length === 1 ? 'campo registrado' : 'campos registrados' }}</p> }
+    </div>
+  </header>
   @if (loading()) {
     <p>Cargando campos…</p>
   } @else if (error()) {

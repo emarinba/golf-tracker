@@ -27,7 +27,7 @@
           <h1>Mis partidas</h1>
           <p class="page-sub">{{ inProgress().length }} en curso · {{ finished().length }} finalizadas</p>
         </div>
-        <button type="button" class="btn" (click)="openSetup()">+ Nueva partida</button>
+        <button type="button" class="btn small" (click)="openSetup()">+ Nueva</button>
       </div>
 
       @if (loading()) {
