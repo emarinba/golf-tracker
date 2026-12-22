@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, effect, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, effect, HostListener, OnDestroy, OnInit, computed, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
 import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
@@ -62,6 +62,12 @@ function resultOf(par: number, strokes: number | null, pickedUp: boolean): Resul
 export class Round implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly ui = inject(UiService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  /** Partida y hoyo de la URL (?r=<id>&h=<n>) leídos al entrar, para reabrirla tras recargar. */
+  private readonly urlRound = this.route.snapshot.queryParamMap.get('r');
+  private readonly urlHole = Number(this.route.snapshot.queryParamMap.get('h')) || null;
+  private wasPlaying = false;
   private readonly coursesSvc = inject(CoursesService);
   private readonly roundsSvc = inject(RoundsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -382,7 +388,7 @@ export class Round implements OnInit, OnDestroy {
     }
   }
 
-  async resume(r: RoundModel): Promise<void> {
+  async resume(r: RoundModel, hole?: number): Promise<void> {
     this.error.set(null);
     this.loading.set(true);
     try {
@@ -395,7 +401,8 @@ export class Round implements OnInit, OnDestroy {
       // primer hoyo sin completar
       const rows = this.rows();
       const first = rows.findIndex((x) => x.score.strokes == null && !x.score.picked_up);
-      this.idx.set(first === -1 ? 0 : first);
+      const wanted = hole ? rows.findIndex((x) => x.hole.hole_number === hole) : -1;
+      this.idx.set(wanted >= 0 ? wanted : first === -1 ? 0 : first);
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {

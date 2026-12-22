@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
@@ -24,6 +24,23 @@ export class App {
 
   readonly appName = APP_NAME;
 
+  /** En partida, la navegación inferior solo aparece al hacer scroll hacia abajo o al llegar al final. */
+  readonly navShown = signal(false);
+  private lastY = 0;
+
+  @HostListener('window:scroll')
+  onScroll(): void {
+    if (!this.ui.focus()) return;
+    const doc = document.documentElement;
+    const y = window.scrollY;
+    const max = doc.scrollHeight - window.innerHeight;
+    if (max <= 8) this.navShown.set(false); // todo cabe: la partida manda
+    else if (y >= max - 8) this.navShown.set(true);
+    else if (y > this.lastY + 4 && y > 24) this.navShown.set(true);
+    else if (y < this.lastY - 4) this.navShown.set(false);
+    this.lastY = y;
+  }
+
   readonly links = computed<NavItem[]>(() => [
     { path: '/round', label: 'Partida', d: 'M8 21h8M12 21V3M12 3l7 3.5L12 10' },
     { path: '/courses', label: 'Campos', d: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14' },
@@ -34,6 +51,11 @@ export class App {
   ]);
 
   constructor() {
+    effect(() => {
+      this.ui.focus();
+      this.navShown.set(false);
+      this.lastY = window.scrollY;
+    });
     // El router puede reescribir la URL inicial con el fragmento de OAuth: lo limpiamos al terminar cada navegación.
     this.router.events.subscribe((e) => {
       if (e instanceof NavigationEnd) this.auth.cleanOAuthUrl();

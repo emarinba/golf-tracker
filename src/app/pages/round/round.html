@@ -340,12 +340,15 @@
             </p>
           </div>
         }
-        <div class="bar">
+        <div class="bar" [class.open]="summaryOpen()">
           <button type="button" class="sum" (click)="summaryOpen.set(!summaryOpen())" [attr.aria-expanded]="summaryOpen()" aria-label="Mostrar u ocultar la tarjeta">
-            <span class="chev" [class.up]="!summaryOpen()">⌄</span>
+            <span class="tgl">
+              <svg class="chev" [class.up]="summaryOpen()" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+              <span>{{ summaryOpen() ? 'Ocultar tarjeta' : 'Ver tarjeta' }}</span>
+            </span>
             <span class="m"><small>Golpes</small><b>{{ totals().gross }}</b></span>
             <span class="m"><small>Hcp</small><b>{{ totals().stableford }}</b></span>
-            <span class="m"><small>Scratch</small><b>{{ totals().scratch }}</b></span>
+            <span class="m"><small>Scr</small><b>{{ totals().scratch }}</b></span>
             <span class="m"><small>Hoyos</small><b>{{ totals().done }}/{{ totals().total }}</b></span>
           </button>
           @if (round()?.status === 'completed') {
