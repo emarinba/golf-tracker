@@ -4,6 +4,46 @@
     <h1>{{ d.id ? 'Editar campo' : 'Nuevo campo' }}</h1>
   </div>
 
+  <details class="panel import">
+    <summary>Importar campo automáticamente</summary>
+    <p class="hint">
+      1) Copia el prompt y pégalo en Gemini, ChatGPT o Claude junto con el nombre del campo, un PDF o los datos de la tarjeta.
+      2) Pega aquí el JSON que te devuelva y pulsa «Rellenar formulario». Solo rellena el borrador: no se guarda ni se publica hasta que pulses «Guardar campo».
+    </p>
+
+    <div class="btns">
+      <button type="button" class="btn small" (click)="copyPrompt()">{{ copied() ? '¡Copiado ✓' : 'Copiar prompt para IA' }}</button>
+      <button type="button" class="btn small ghost" (click)="showExample.set(!showExample())">
+        {{ showExample() ? 'Ocultar ejemplo' : 'Ver ejemplo JSON' }}
+      </button>
+    </div>
+
+    @if (promptFallback(); as p) {
+      <p class="hint warn">No se pudo acceder al portapapeles. Copia el prompt manualmente:</p>
+      <textarea readonly rows="8" [value]="p" (focus)="$any($event.target).select()"></textarea>
+    }
+    @if (showExample()) {
+      <pre class="example">{{ exampleJson }}</pre>
+    }
+
+    <label>
+      JSON generado por la IA
+      <textarea rows="8" spellcheck="false" placeholder='{ "name": "…", "tees": { … }, "holes": [ … ] }'
+        [ngModel]="importText()" (ngModelChange)="importText.set($event)"></textarea>
+    </label>
+    <button type="button" class="btn" (click)="fillFromJson(d)" [disabled]="!importText().trim()">Rellenar formulario</button>
+
+    @if (importErrors().length) {
+      <div class="msg error" role="alert">
+        <strong>No se pudo importar:</strong>
+        <ul>
+          @for (e of importErrors(); track e) { <li>{{ e }}</li> }
+        </ul>
+      </div>
+    }
+    @if (importOk()) { <p class="msg ok" role="status">{{ importOk() }}</p> }
+  </details>
+
   <section class="panel">
     <h2>Datos generales</h2>
     <div class="grid">

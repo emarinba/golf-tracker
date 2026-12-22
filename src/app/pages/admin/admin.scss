@@ -38,3 +38,21 @@ details { margin-top: 0.5rem; summary { cursor: pointer; font-weight: 600; color
   .fields { grid-template-columns: repeat(3, 1fr); }
   .fields.gps { grid-template-columns: repeat(4, 1fr); .wide { grid-column: 1 / -1; } }
 }
+
+/* Importador */
+.import {
+  summary { cursor: pointer; font-weight: 700; color: var(--green-900); font-size: 1.0625rem; }
+  > * + * { margin-top: 0.75rem; }
+  .btns { margin-top: 0.75rem; }
+}
+textarea {
+  font: inherit; font-size: 0.8125rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400;
+  width: 100%; padding: 0.75rem; background: #fff; color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); resize: vertical;
+  &:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+}
+.example {
+  margin: 0; max-height: 18rem; overflow: auto; padding: 0.75rem; font-size: 0.75rem;
+  background: #0f1f17; color: #d1fae5; border-radius: var(--radius-sm);
+}
+.msg ul { margin: 0.25rem 0 0; padding-left: 1.25rem; font-weight: 500; }

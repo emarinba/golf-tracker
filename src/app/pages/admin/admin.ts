@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Course, CourseInput, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { CoursesService } from '../../core/services/courses.service';
+import { AI_PROMPT, exampleCourseJson, parseCourseJson } from '../../core/utils/course-import';
 
 type TeeNumbers = Record<TeeColor, number | null>;
 
@@ -55,6 +56,16 @@ export class Admin implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
 
+  // ---- Importador por JSON ----
+  readonly importText = signal('');
+  readonly importErrors = signal<string[]>([]);
+  readonly importOk = signal<string | null>(null);
+  readonly showExample = signal(false);
+  readonly copied = signal(false);
+  /** Si el portapapeles no está disponible, se muestra el prompt para copiarlo a mano. */
+  readonly promptFallback = signal<string | null>(null);
+  readonly exampleJson = exampleCourseJson();
+
   ngOnInit(): void {
     void this.load();
   }
@@ -78,6 +89,7 @@ export class Admin implements OnInit {
 
   newCourse(): void {
     this.reset();
+    this.resetImport();
     this.draft.set({
       id: null,
       name: '',
@@ -94,6 +106,7 @@ export class Admin implements OnInit {
 
   async edit(c: Course): Promise<void> {
     this.reset();
+    this.resetImport();
     this.busyId.set(c.id);
     try {
       const holes = await this.svc.getHoles(c.id);
@@ -174,6 +187,72 @@ export class Admin implements OnInit {
   cancel(): void {
     this.draft.set(null);
     this.formError.set(null);
+    this.resetImport();
+  }
+
+  // ---------- Importar por JSON ----------
+
+  private resetImport(): void {
+    this.importText.set('');
+    this.importErrors.set([]);
+    this.importOk.set(null);
+    this.showExample.set(false);
+    this.promptFallback.set(null);
+  }
+
+  async copyPrompt(): Promise<void> {
+    this.promptFallback.set(null);
+    try {
+      await navigator.clipboard.writeText(AI_PROMPT);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2500);
+    } catch {
+      this.promptFallback.set(AI_PROMPT);
+    }
+  }
+
+  /** Valida el JSON y rellena el borrador en memoria. No guarda nada en Supabase. */
+  fillFromJson(d: Draft): void {
+    this.importOk.set(null);
+    const res = parseCourseJson(this.importText());
+    if (!res.ok) {
+      this.importErrors.set(res.errors);
+      return;
+    }
+    const data = res.data;
+    if (!this.canChangeCount(d) && d.holes.length !== data.holes_count) {
+      this.importErrors.set([
+        `Este campo ya tiene ${d.holes.length} hoyos guardados y el JSON trae ${data.holes_count}. Importa un JSON con ${d.holes.length} hoyos o crea un campo nuevo.`,
+      ]);
+      return;
+    }
+    this.importErrors.set([]);
+
+    const old = new Map(d.holes.map((h) => [h.hole_number, h]));
+    d.name = data.name;
+    if (data.city) d.city = data.city;
+    if (data.province) d.province = data.province;
+    if (data.country) d.country = data.country;
+    d.holes_count = data.holes_count;
+    d.cr = { ...data.cr };
+    d.slope = { ...data.slope };
+    // Conserva id, GPS y plano de los hoyos ya guardados (se actualizan al guardar).
+    d.holes = data.holes.map((h) => {
+      const prev = old.get(h.hole_number);
+      return {
+        id: prev?.id,
+        hole_number: h.hole_number,
+        par: h.par,
+        handicap_index: h.handicap_index,
+        distances: { ...h.distances },
+        tee_lat: prev?.tee_lat ?? null,
+        tee_lng: prev?.tee_lng ?? null,
+        green_lat: prev?.green_lat ?? null,
+        green_lng: prev?.green_lng ?? null,
+        plan_image_url: prev?.plan_image_url ?? '',
+      };
+    });
+    this.importOk.set(`Formulario rellenado con ${data.holes_count} hoyos (par ${this.parTotal(d)}). Revisa los datos y pulsa «Guardar campo»: todavía no se ha guardado nada.`);
   }
 
   /** Solo se puede cambiar 9/18 mientras ningún hoyo esté ya guardado. */
@@ -294,6 +373,7 @@ export class Admin implements OnInit {
       }));
       await this.svc.saveHoles(courseId, holes);
       this.draft.set(null);
+      this.resetImport();
       this.notice.set(`«${payload.name}» guardado (par ${payload.par_total}).`);
       await this.load();
     } catch (e) {
