@@ -109,6 +109,41 @@ export class Round implements OnInit, OnDestroy {
   /** Ajustes manuales de golpes extra antes de empezar (hole_number → estrellas). */
   readonly setupOverrides = signal<Record<number, number>>({});
   readonly starting = signal(false);
+  /** Fecha de la partida (yyyy-mm-dd, hora local); por defecto hoy. */
+  readonly playDate = signal(Round.today());
+  readonly today = Round.today();
+
+  private static today(): string {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  /** ISO para guardar la fecha elegida (con la hora actual); undefined si es hoy o no es válida. */
+  private playedAtIso(): string | undefined {
+    const d = this.playDate();
+    if (!d || d === Round.today() || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined;
+    const now = new Date();
+    const when = new Date(`${d}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`);
+    return Number.isNaN(when.getTime()) ? undefined : when.toISOString();
+  }
+
+  // ---- Menú ⋮ del listado ----
+  readonly menuOpen = signal<string | null>(null);
+
+  toggleMenu(id: string): void {
+    this.menuOpen.update((cur) => (cur === id ? null : id));
+  }
+
+  menuOpenRound(r: RoundModel): void {
+    this.menuOpen.set(null);
+    void this.resume(r);
+  }
+
+  menuRemove(r: RoundModel): void {
+    this.menuOpen.set(null);
+    void this.remove(r);
+  }
 
   readonly selectedCourse = computed(() => this.courses().find((c) => c.id === this.courseId()) ?? null);
   readonly setupPlayed = computed(() => pickHoles(this.setupHoles(), this.selectedCourse(), this.mode(), this.nine()));
@@ -377,6 +412,7 @@ export class Round implements OnInit, OnDestroy {
     this.hcp.set(Number.isFinite(n) ? n : null);
     this.setupOverrides.set({});
     this.hpOverride.set(null);
+    this.playDate.set(Round.today());
     const g = String(this.auth.profile()?.['sex'] ?? this.auth.profile()?.['gender'] ?? '').toLowerCase();
     this.sex.set(/^(f|w|mujer|dama|woman|female|women)/.test(g) ? 'women' : 'men');
     this.view.set('setup');
@@ -505,6 +541,7 @@ export class Round implements OnInit, OnDestroy {
         holesPlayed: this.mode(),
         exactHandicap: hcp,
         playingHandicap: ph,
+        playedAt: this.playedAtIso(),
         holes: played.map((h) => ({ id: h.id, hole_number: h.hole_number, extra: this.setupOverrides()[h.hole_number] ?? extra.get(h.hole_number) ?? 0 })),
       });
       this.storeSex(detail.round.id, sex);
@@ -778,6 +815,11 @@ export class Round implements OnInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      this.menuOpen.set(null);
+      this.closePops();
+      return;
+    }
     if (this.view() !== 'play' || (e.target as HTMLElement | null)?.closest('input, select, textarea')) return;
     if (e.key === 'ArrowLeft') this.goto(this.idx() - 1);
     else if (e.key === 'ArrowRight') this.goto(this.idx() + 1);
@@ -785,7 +827,9 @@ export class Round implements OnInit, OnDestroy {
 
   @HostListener('document:click', ['$event'])
   onDocClick(e: Event): void {
-    if ((this.starsOpen() || this.parOpen()) && !(e.target as HTMLElement | null)?.closest('.starbox, .parbox')) this.closePops();
+    const t = e.target as HTMLElement | null;
+    if ((this.starsOpen() || this.parOpen()) && !t?.closest('.starbox, .parbox')) this.closePops();
+    if (this.menuOpen() !== null && !t?.closest('.kebab')) this.menuOpen.set(null);
   }
 
   /** Nombre del resultado del hoyo («Par», «Bogey»…), o la ayuda si aún no hay golpes. */

@@ -34,6 +34,8 @@ export class RoundsService {
           course_id: input.courseId,
           holes_played: input.holesPlayed,
           status: 'in_progress',
+          // Única columna de fecha conocida: created_at (por defecto now()); se fija solo si se eligió otro día.
+          ...(input.playedAt ? { created_at: input.playedAt } : {}),
         })
         .select()
         .single(),

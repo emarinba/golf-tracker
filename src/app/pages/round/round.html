@@ -4,6 +4,20 @@
   <h1>Ronda</h1>
   <p class="card">Inicia sesión para registrar tus partidas. <a routerLink="/auth">Entrar</a></p>
 } @else {
+  <ng-template #kebabTpl let-r let-canOpen="canOpen">
+    <span class="kebab" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+      <button type="button" class="kbtn" [class.on]="menuOpen() === r.id" (click)="toggleMenu(r.id)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen() === r.id" aria-label="Más acciones">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+      </button>
+      @if (menuOpen() === r.id) {
+        <span class="kmenu" role="menu">
+          @if (canOpen) { <button type="button" role="menuitem" (click)="menuOpenRound(r)">Abrir partida</button> }
+          <button type="button" role="menuitem" class="danger" (click)="menuRemove(r)">Borrar</button>
+        </span>
+      }
+    </span>
+  </ng-template>
+
   <ng-template #cardTpl let-cols let-interactive="interactive">
             <div class="sc-scroll" tabindex="0" aria-label="Tarjeta de golf">
               <table class="sc">
@@ -74,10 +88,8 @@
                     <span class="prog2">{{ r.holes_played }} hoyos</span>
                   }
                 </div>
-                <div class="btns">
-                  <button type="button" class="btn small danger" (click)="$event.stopPropagation(); remove(r)">Borrar</button>
-                  <span class="go" aria-hidden="true">›</span>
-                </div>
+                <span class="go" aria-hidden="true">›</span>
+                <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: false }" />
               </li>
             }
           </ul>
@@ -96,13 +108,14 @@
                     <span class="sub">{{ r.created_at | date: 'dd/MM/yyyy' }} · {{ teeOf(r) }} · {{ r.holes_played }} hoyos</span>
                     @if (stats()[r.id]; as st) {
                       <span class="chips">
-                        <span><small>Golpes</small><b>{{ st.gross }}</b></span>
-                        <span><small>Hcp</small><b>{{ st.stableford }}</b></span>
-                        <span><small>Scratch</small><b>{{ st.scratch }}</b></span>
+                        <span><b>{{ st.gross }}</b> golpes</span>
+                        <span><b>{{ st.stableford }}</b> hcp</span>
+                        <span><b>{{ st.scratch }}</b> scr</span>
                       </span>
                     }
                   </div>
-                  <svg class="chev" [class.up]="openCard() === r.id" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  <svg class="chev" [class.up]="openCard() === r.id" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: true }" />
                 </div>
                 @if (openCard() === r.id) {
                   <div class="rbody">
@@ -111,10 +124,6 @@
                     } @else {
                       <p class="sub">Cargando tarjeta…</p>
                     }
-                    <div class="btns">
-                      <button type="button" class="btn small" (click)="resume(r)">Abrir partida</button>
-                      <button type="button" class="btn small danger" (click)="remove(r)">Borrar</button>
-                    </div>
                   </div>
                 }
               </li>
@@ -137,6 +146,11 @@
               <option [value]="c.id">{{ c.name }} ({{ c.holes_count }} hoyos)</option>
             }
           </select>
+        </label>
+
+        <label>
+          Fecha
+          <input type="date" [ngModel]="playDate()" (ngModelChange)="playDate.set($event || today)" />
         </label>
 
         @if (selectedCourse(); as c) {

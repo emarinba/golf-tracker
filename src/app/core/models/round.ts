@@ -43,6 +43,8 @@ export interface NewRoundInput {
   holesPlayed: 9 | 18;
   exactHandicap: number;
   playingHandicap: number;
+  /** Fecha de la partida (ISO) si no es hoy; si falta se usa la fecha del servidor (created_at). */
+  playedAt?: string;
   /** Hoyos que se juegan, con los golpes de ventaja iniciales de cada uno. */
   holes: { id: string; hole_number: number; extra: number }[];
 }
