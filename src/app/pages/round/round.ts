@@ -18,6 +18,8 @@ function pickHoles(all: Hole[], course: Course | null, mode: 9 | 18, nine: 'fron
   return nine === 'front' ? sorted.slice(0, 9) : sorted.slice(9, 18);
 }
 
+const HP_MIN = -10;
+const HP_MAX = 54;
 const MIN_EXTRA = -1;
 const MAX_EXTRA = 5;
 
@@ -67,7 +69,8 @@ export class Round implements OnInit, OnDestroy {
     const t = this.tee();
     return { cr: c[`cr_${t}` as const], slope: c[`slope_${t}` as const] };
   });
-  readonly previewPH = computed<number | null>(() => {
+  /** Hándicap de juego calculado con la fórmula (WHS). */
+  readonly autoPH = computed<number | null>(() => {
     const c = this.selectedCourse();
     const h = this.hcp();
     const played = this.setupPlayed();
@@ -83,6 +86,14 @@ export class Round implements OnInit, OnDestroy {
   });
 
   /** Reparto automático según el hándicap de juego. */
+  /** HP escrito a mano (p. ej. el asignado en la tarjeta del torneo); null = automático. */
+  readonly hpOverride = signal<number | null>(null);
+  /** HP efectivo: el manual si existe, si no el calculado. Es el que se usa para repartir y guardar. */
+  readonly previewPH = computed<number | null>(() => {
+    const auto = this.autoPH();
+    return auto === null ? null : (this.hpOverride() ?? auto);
+  });
+
   readonly setupOverrideCount = computed(() => Object.keys(this.setupOverrides()).length);
 
   readonly setupAuto = computed(() => {
@@ -157,6 +168,7 @@ export class Round implements OnInit, OnDestroy {
     const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
     this.hcp.set(Number.isFinite(n) ? n : null);
     this.setupOverrides.set({});
+    this.hpOverride.set(null);
     const g = String(this.auth.profile()?.['sex'] ?? this.auth.profile()?.['gender'] ?? '').toLowerCase();
     this.sex.set(/^(f|w|mujer|dama|woman|female|women)/.test(g) ? 'women' : 'men');
     this.view.set('setup');
@@ -171,7 +183,7 @@ export class Round implements OnInit, OnDestroy {
 
   async onCourse(id: string): Promise<void> {
     this.courseId.set(id);
-    this.setupOverrides.set({});
+    this.clearManual();
     this.setupHoles.set([]);
     const c = this.selectedCourse();
     if (!c) return;
@@ -187,23 +199,47 @@ export class Round implements OnInit, OnDestroy {
     }
   }
 
+  /** Cambió el recorrido o la categoría: descarta HP y estrellas manuales (no se arrastran). */
+  private clearManual(): void {
+    this.setupOverrides.set({});
+    this.hpOverride.set(null);
+  }
+
   setMode(m: 9 | 18): void {
     this.mode.set(m);
-    this.setupOverrides.set({});
+    this.clearManual();
   }
 
   setNine(v: 'front' | 'back'): void {
     this.nine.set(v);
-    this.setupOverrides.set({});
+    this.clearManual();
   }
 
   setTee(t: TeeColor): void {
     this.tee.set(t);
-    this.setupOverrides.set({});
+    this.clearManual();
   }
 
   setSex(s: Sex): void {
     this.sex.set(s);
+    this.clearManual();
+  }
+
+  /** Fija el HP a mano (entero, -10..54). Si coincide con el automático vuelve a «Automático». */
+  setHp(v: number | null): void {
+    if (v === null || !Number.isFinite(Number(v))) return;
+    const hp = Math.max(HP_MIN, Math.min(HP_MAX, Math.round(Number(v))));
+    this.hpOverride.set(hp === this.autoPH() ? null : hp);
+    this.setupOverrides.set({}); // el reparto cambia: las estrellas manuales ya no valen
+  }
+
+  adjustHp(delta: number): void {
+    const cur = this.previewPH();
+    if (cur !== null) this.setHp(cur + delta);
+  }
+
+  resetHp(): void {
+    this.hpOverride.set(null);
     this.setupOverrides.set({});
   }
 
@@ -214,7 +250,7 @@ export class Round implements OnInit, OnDestroy {
 
   setHcp(v: number | null): void {
     this.hcp.set(v);
-    this.setupOverrides.set({});
+    this.clearManual();
   }
 
   /** Estrellas de un hoyo en la vista previa: ajuste manual o cálculo automático. */

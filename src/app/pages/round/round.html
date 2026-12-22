@@ -122,7 +122,23 @@
           @if (setupLoading()) {
             <p class="hint">Cargando hoyos…</p>
           } @else if (previewPH() !== null) {
-            <p class="ph">Hándicap de juego: <strong>{{ previewPH() }}</strong></p>
+            <div class="hpbox" [class.manual]="hpOverride() !== null">
+              <span class="lbl">Hándicap de juego</span>
+              <div class="hpctl">
+                <button type="button" (click)="adjustHp(-1)" [disabled]="(previewPH() ?? 0) <= -10" aria-label="Bajar hándicap de juego">−</button>
+                <input
+                  type="number" class="hpinput" step="1" min="-10" max="54" inputmode="numeric"
+                  aria-label="Hándicap de juego" [ngModel]="previewPH()" (ngModelChange)="setHp($event)"
+                />
+                <button type="button" (click)="adjustHp(1)" [disabled]="(previewPH() ?? 0) >= 54" aria-label="Subir hándicap de juego">+</button>
+              </div>
+              <span class="hpmode">
+                @if (hpOverride() === null) { Automático } @else { Manual · Auto: {{ autoPH() }} }
+              </span>
+              @if (hpOverride() !== null) {
+                <button type="button" class="link" (click)="resetHp()">Restablecer auto</button>
+              }
+            </div>
           } @else if (setupHoles().length < mode()) {
             <p class="hint warn">Este campo no tiene todos los hoyos cargados para esa modalidad.</p>
           }
