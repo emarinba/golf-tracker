@@ -164,7 +164,9 @@ h2 { margin-top: 1.25rem; }
 .rt { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
 .rtap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.875rem; border-radius: 1rem; cursor: pointer; &:active { transform: scale(0.99); }
   .info { min-width: 0; gap: 0; strong { font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-  .go { font-size: 1.5rem; line-height: 1; color: var(--green-700); } }
+  -webkit-tap-highlight-color: transparent;
+  /* El texto y la barra no interceptan: el clic siempre llega a la ficha entera */
+  .info > * { pointer-events: none; } }
 .prog2 { font-size: 0.75rem; color: var(--green-900); b { font-weight: 700; } }
 .bar2 { display: block; width: 100%; max-width: 10rem; height: 0.25rem; margin-top: 0.125rem; border-radius: 9999px; background: #d6e8dc; overflow: hidden; i { display: block; height: 100%; background: var(--accent); border-radius: inherit; } }
 
