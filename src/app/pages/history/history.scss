@@ -1,18 +1,29 @@
-.sub { margin: 0 0 0.75rem; }
 .list { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; }
 .list > li { min-width: 0; max-width: 100%; }
 
+.page-head h1 { margin: 0; }
+.sortsel { display: inline-flex; flex-direction: row; align-items: center; gap: 0.375rem; padding: 0.125rem 0.625rem; background: #fff; border: 1px solid var(--line); border-radius: 9999px; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--muted);
+  select { width: auto; max-width: 11rem; padding: 0.375rem 0.125rem; border: 0; background: transparent; font-size: 0.8125rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); &:focus { outline: 2px solid var(--accent); } } }
+
 /* Tira de pastillas con scroll horizontal sin barra */
-.filters { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding: 0.25rem 0.125rem 0.75rem; margin: 0 -0.125rem; -webkit-overflow-scrolling: touch;
-  &::-webkit-scrollbar { display: none; } }
+.fwrap { position: relative; margin-bottom: 0.5rem; }
+.filters { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding: 0.25rem 0.125rem 0.5rem; -webkit-overflow-scrolling: touch; &::-webkit-scrollbar { display: none; } }
 .fp { flex: 0 0 auto; display: inline-flex; flex-direction: row; align-items: center; gap: 0.375rem; padding: 0.25rem 0.75rem; min-height: 2.25rem;
-  background: #fff; border: 1px solid var(--line); border-radius: 9999px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: background 0.2s, border-color 0.2s;
+  background: #fff; border: 1px solid var(--line); border-radius: 9999px; font: inherit; font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; cursor: pointer; transition: background 0.2s, border-color 0.2s;
   span { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
-  input, select { width: auto; min-width: 0; padding: 0.125rem 0.25rem; border: 0; border-radius: 0.5rem; background: transparent; color: var(--ink); font-size: 0.875rem; font-weight: 600; &:focus { outline: 2px solid var(--accent); outline-offset: 0; } }
-  &.num input { width: 3.5rem; text-align: center; }
-  select { max-width: 11rem; }
+  select { width: auto; max-width: 11rem; min-width: 0; padding: 0.125rem 0.25rem; border: 0; border-radius: 0.5rem; background: transparent; color: var(--ink); font-size: 0.875rem; font-weight: 600; &:focus { outline: 2px solid var(--accent); } }
+  svg { transition: transform 0.2s; }
+  &.open svg { transform: rotate(180deg); }
   &.on { background: var(--green-100); border-color: var(--green-700); color: var(--green-900); }
-  &.clear { cursor: pointer; color: var(--danger); border-color: #f3c0c0; background: var(--danger-bg); font: inherit; font-size: 0.8125rem; font-weight: 700; } }
+  &.open { box-shadow: 0 0 0 2px var(--green-700); }
+  &.clear { color: var(--danger); border-color: #f3c0c0; background: var(--danger-bg); font-weight: 700; } }
+
+/* Panel flotante del rango: fuera del contenedor con scroll, así no se recorta ni mueve la lista */
+.fpanel { position: absolute; z-index: 25; top: calc(100% - 0.25rem); left: 0; width: min(20rem, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; padding: 0.75rem;
+  background: #fff; border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 14px 36px rgba(15, 31, 23, 0.22);
+  label { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  input { padding: 0.5rem 0.625rem; font-size: 0.9375rem; }
+  .fp-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; } }
 
 .hint { margin: 0.25rem 0; text-align: center; font-size: 0.75rem; color: var(--muted); }
 .sentinel { min-height: 2.5rem; display: grid; place-items: center; }

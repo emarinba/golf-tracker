@@ -27,7 +27,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1 { margin: 0 0 0.5rem; font-size: 1.875rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.035em; color: var(--ink); }
+h1 { margin: 0; font-size: clamp(1.625rem, 6vw, 2rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: #0b1a12; font-feature-settings: 'ss01', 'cv11'; }
+/* Cabecera de página: título + línea contextual discreta */
+.page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin: 0 0 1rem; flex-wrap: wrap; }
+.page-sub { margin: 0.25rem 0 0; font-size: 0.8125rem; font-weight: 500; letter-spacing: 0.005em; color: #64748b; font-variant-numeric: tabular-nums; }
 
 /* Subtítulo de sección: mayúsculas discretas, contador suave y línea fina */
 .sec {

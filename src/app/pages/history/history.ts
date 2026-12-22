@@ -1,6 +1,6 @@
-import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Round } from '../../core/models/round';
 import { AuthService } from '../../core/services/auth.service';
 import { RoundStatsService } from '../../core/services/round-stats.service';
@@ -19,6 +19,23 @@ function dayOf(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+type Filter = 'date' | 'gross' | 'hcp' | 'scr';
+
+/** Rango común: solo inferior ⇒ ≥; solo superior ⇒ ≤; ambos ⇒ entre ambos (si están al revés, se intercambian). */
+function range<T extends string | number>(lo: T | null, hi: T | null): [T | null, T | null] {
+  return lo !== null && hi !== null && lo > hi ? [hi, lo] : [lo, hi];
+}
+
+function inRange<T extends string | number>(v: T, [lo, hi]: [T | null, T | null]): boolean {
+  return (lo === null || v >= lo) && (hi === null || v <= hi);
+}
+
+/** yyyy-mm-dd → dd/MM */
+function shortDay(d: string): string {
+  const [, m, day] = d.split('-');
+  return `${day}/${m}`;
+}
+
 /** Vacío o no numérico = sin filtro. */
 function num(v: unknown): number | null {
   if (v === '' || v === null || v === undefined) return null;
@@ -28,7 +45,7 @@ function num(v: unknown): number | null {
 
 @Component({
   selector: 'app-history',
-  imports: [FormsModule, RouterLink, RoundCard],
+  imports: [FormsModule, RoundCard],
   templateUrl: './history.html',
   styleUrl: './history.scss',
 })
@@ -58,6 +75,29 @@ export class History implements OnInit {
   readonly scrMin = signal<number | null>(null);
   readonly scrMax = signal<number | null>(null);
   readonly sort = signal<Sort>('date-desc');
+  /** Panel de rango abierto (uno a la vez). */
+  readonly openFilter = signal<Filter | null>(null);
+  readonly filterKeys: Filter[] = ['date', 'gross', 'hcp', 'scr'];
+
+  readonly dateR = computed(() => range<string>(this.from() || null, this.to() || null));
+  readonly grossR = computed(() => range<number>(this.grossMin(), this.grossMax()));
+  readonly hcpR = computed(() => range<number>(this.hcpMin(), this.hcpMax()));
+  readonly scrR = computed(() => range<number>(this.scrMin(), this.scrMax()));
+
+  /** Texto de la pastilla: resumen del rango activo o el nombre del filtro. */
+  readonly pillText = computed<Record<Filter, string>>(() => {
+    const fmt = (name: string, [lo, hi]: [number | null, number | null]) =>
+      lo === null && hi === null ? name : `${name}: ${lo !== null && hi !== null ? (lo === hi ? lo : `${lo}–${hi}`) : lo !== null ? `≥ ${lo}` : `≤ ${hi}`}`;
+    const [d0, d1] = this.dateR();
+    const date = d0 === null && d1 === null ? 'Fecha' : `Fecha: ${d0 !== null && d1 !== null ? `${shortDay(d0)}–${shortDay(d1)}` : d0 !== null ? `desde ${shortDay(d0)}` : `hasta ${shortDay(d1!)}`}`;
+    return { date, gross: fmt('Golpes', this.grossR()), hcp: fmt('Hcp', this.hcpR()), scr: fmt('Scratch', this.scrR()) };
+  });
+  readonly active = computed<Record<Filter, boolean>>(() => ({
+    date: this.dateR().some((v) => v !== null),
+    gross: this.grossR().some((v) => v !== null),
+    hcp: this.hcpR().some((v) => v !== null),
+    scr: this.scrR().some((v) => v !== null),
+  }));
 
   readonly courses = computed(() => {
     const m = new Map<string, string>();
@@ -76,20 +116,17 @@ export class History implements OnInit {
   readonly filtered = computed(() => {
     const st = this.stats();
     const course = this.course();
-    const from = this.from();
-    const to = this.to();
-    const within = (v: number, min: number | null, max: number | null) => (min === null || v >= min) && (max === null || v <= max);
+    const dateR = this.dateR();
+    const grossR = this.grossR();
+    const hcpR = this.hcpR();
+    const scrR = this.scrR();
     const list = this.rounds().filter((r) => {
       if (course && r.course_id !== course) return false;
-      const day = dayOf(r.created_at);
-      if (from && day < from) return false;
-      if (to && day > to) return false;
+      if (!inRange(dayOf(r.created_at), dateR)) return false;
       if (this.needsStats()) {
         const s = st[r.id];
         if (!s) return false; // sin resumen aún: no se puede comparar
-        if (!within(s.gross, this.grossMin() === null ? null : this.grossMin()! + 1, this.grossMax() === null ? null : this.grossMax()! - 1)) return false;
-        if (!within(s.stableford, this.hcpMin(), this.hcpMax())) return false;
-        if (!within(s.scratch, this.scrMin(), this.scrMax())) return false;
+        if (!inRange(s.gross, grossR) || !inRange(s.stableford, hcpR) || !inRange(s.scratch, scrR)) return false;
       }
       return true;
     });
@@ -178,7 +215,30 @@ export class History implements OnInit {
     }
   }
 
+  toggleFilter(f: Filter): void {
+    this.openFilter.update((cur) => (cur === f ? null : f));
+  }
+
+  /** Borra solo el rango de un filtro. */
+  clearOne(f: Filter): void {
+    if (f === 'date') { this.from.set(''); this.to.set(''); }
+    else if (f === 'gross') { this.grossMin.set(null); this.grossMax.set(null); }
+    else if (f === 'hcp') { this.hcpMin.set(null); this.hcpMax.set(null); }
+    else { this.scrMin.set(null); this.scrMax.set(null); }
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDoc(e: Event): void {
+    if (this.openFilter() && !(e.target as HTMLElement | null)?.closest('.fwrap')) this.openFilter.set(null);
+  }
+
+  @HostListener('window:keydown.escape')
+  onEsc(): void {
+    this.openFilter.set(null);
+  }
+
   clear(): void {
+    this.openFilter.set(null);
     this.course.set('');
     this.from.set('');
     this.to.set('');

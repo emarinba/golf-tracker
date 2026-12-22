@@ -22,8 +22,11 @@
 
   @switch (view()) {
     @case ('list') {
-      <div class="row">
-        <h1>Mis partidas</h1>
+      <div class="page-head">
+        <div>
+          <h1>Mis partidas</h1>
+          <p class="page-sub">{{ inProgress().length }} en curso · {{ finished().length }} finalizadas</p>
+        </div>
         <button type="button" class="btn" (click)="openSetup()">+ Nueva partida</button>
       </div>
 
