@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, effect, HostListener, OnDestroy, OnInit, computed, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
 import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
@@ -62,7 +62,6 @@ function resultOf(par: number, strokes: number | null, pickedUp: boolean): Resul
 export class Round implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly ui = inject(UiService);
-  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   /** Partida y hoyo de la URL (?r=<id>&h=<n>) leídos al entrar, para reabrirla tras recargar. */
   private readonly urlRound = this.route.snapshot.queryParamMap.get('r');
@@ -217,6 +216,75 @@ export class Round implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     await this.auth.whenReady();
     await this.refreshList();
+    // Recarga en /round?r=<id>&h=<hoyo>: reabre esa partida en ese hoyo (la sesión ya está lista).
+    if (this.urlRound) {
+      await this.resume({ id: this.urlRound } as RoundModel, this.urlHole ?? this.loadHole(this.urlRound));
+      if (this.view() !== 'play') this.setUrl(null); // la partida de la URL no se pudo abrir: limpiar
+    }
+  }
+
+  /** Mantiene la URL (?r, ?h) al día con la partida y el hoyo actuales (el efecto cubre cualquier cambio de estado). */
+  private readonly urlSync = effect(() => {
+    const playing = this.view() === 'play';
+    const r = this.round();
+    const hole = this.rows()[this.idx()]?.hole.hole_number;
+    untracked(() => {
+      if (playing && r) {
+        this.wasPlaying = true;
+        this.storeHole(r.id, hole);
+        this.setUrl(r.id, hole);
+      } else if (this.wasPlaying) {
+        this.wasPlaying = false;
+        this.setUrl(null);
+      }
+    });
+  });
+
+  /** Sincronización inmediata (sin esperar al efecto) con la partida y hoyo actuales. */
+  private syncNow(): void {
+    const r = this.round();
+    if (this.view() !== 'play' || !r) return;
+    const hole = this.rows()[this.idx()]?.hole.hole_number;
+    this.wasPlaying = true;
+    this.storeHole(r.id, hole);
+    this.setUrl(r.id, hole);
+  }
+
+  /**
+   * Escribe ?r y ?h en la barra de direcciones con history.replaceState (sin navegación del router,
+   * así no pasa por guards ni recrea el componente) conservando el resto de parámetros.
+   */
+  private setUrl(roundId: string | null, hole?: number): void {
+    if (typeof window === 'undefined') return;
+    const q = new URLSearchParams(window.location.search);
+    if (roundId) {
+      q.set('r', roundId);
+      if (hole) q.set('h', String(hole));
+      else q.delete('h');
+    } else {
+      q.delete('r');
+      q.delete('h');
+    }
+    const qs = q.toString();
+    const url = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+    const cur = window.location.pathname + window.location.search + window.location.hash;
+    if (url !== cur) window.history.replaceState(window.history.state, '', url);
+  }
+
+  private storeHole(roundId: string, hole: number | undefined): void {
+    try {
+      if (hole) localStorage.setItem(`golfty.hole.${roundId}`, String(hole));
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }
+
+  private loadHole(roundId: string): number | undefined {
+    try {
+      return Number(localStorage.getItem(`golfty.hole.${roundId}`)) || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** En partida: cabecera global oculta y navegación integrada al final del flujo. */
@@ -403,6 +471,7 @@ export class Round implements OnInit, OnDestroy {
       const first = rows.findIndex((x) => x.score.strokes == null && !x.score.picked_up);
       const wanted = hole ? rows.findIndex((x) => x.hole.hole_number === hole) : -1;
       this.idx.set(wanted >= 0 ? wanted : first === -1 ? 0 : first);
+      this.syncNow();
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {
@@ -428,6 +497,7 @@ export class Round implements OnInit, OnDestroy {
     this.idx.set(0);
     this.saveState.set('idle');
     this.view.set('play');
+    this.syncNow();
   }
 
   // ================= Partida =================
@@ -500,6 +570,7 @@ export class Round implements OnInit, OnDestroy {
     // Sin transición: la vecina pasa a ser la tarjeta principal exactamente en el mismo sitio
     this.dragging.set(true);
     this.idx.set(target);
+    this.syncNow();
     this.peek.set(null);
     this.dragX.set(0);
     this.scrollStrip();
@@ -748,6 +819,8 @@ export class Round implements OnInit, OnDestroy {
     await this.flush();
     this.view.set('list');
     this.round.set(null);
+    this.wasPlaying = false;
+    this.setUrl(null);
     await this.refreshList();
   }
 
