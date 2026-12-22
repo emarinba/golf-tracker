@@ -27,7 +27,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1 { margin: 0 0 0.5rem; font-size: 1.75rem; letter-spacing: -0.02em; color: var(--green-900); }
+h1 { margin: 0 0 0.5rem; font-size: 1.875rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.035em; color: var(--ink); }
+
+/* Subtítulo de sección: mayúsculas discretas, contador suave y línea fina */
+.sec {
+  display: flex; align-items: center; gap: 0.625rem; margin: 1.5rem 0 0.5rem;
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: #64748b;
+  &::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .count { font-size: 0.6875rem; letter-spacing: 0; padding: 0.05rem 0.5rem; border-radius: 9999px; background: #eef2f0; color: #475569; }
+}
 h2 { margin: 1.25rem 0 0.5rem; font-size: 1.125rem; color: var(--green-900); }
 a { color: var(--green-700); }
 

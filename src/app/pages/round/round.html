@@ -72,30 +72,29 @@
         <p>Cargando partidas…</p>
       } @else {
         @if (inProgress().length) {
-          <h2>En curso</h2>
+          <h2 class="sec">En curso <span class="count">{{ inProgress().length }}</span></h2>
           <ul class="list">
             @for (r of inProgress(); track r.id) {
               <li class="item live rtap" role="button" tabindex="0" (click)="resume(r)" (keydown.enter)="resume(r)">
                 <div class="info">
                   <strong>{{ courseName(r) }}</strong>
-                  <span class="sub">{{ r.created_at | date: 'dd/MM/yyyy HH:mm' }} · {{ teeOf(r) }}</span>
                   @if (stats()[r.id]; as st) {
-                    <span class="prog2">
-                      <b>{{ st.done }}/{{ st.total }} hoyos</b> · Quedan {{ st.total - st.done }}
-                    </span>
+                    <span class="prog2"><b>{{ st.done }}/{{ st.total }} hoyos</b> · Quedan {{ st.total - st.done }} · {{ r.created_at | date: 'dd/MM' }}</span>
                     <span class="bar2"><i [style.width.%]="st.total ? (st.done / st.total) * 100 : 0"></i></span>
                   } @else {
-                    <span class="prog2">{{ r.holes_played }} hoyos</span>
+                    <span class="prog2">{{ r.holes_played }} hoyos · {{ r.created_at | date: 'dd/MM' }}</span>
                   }
                 </div>
-                <span class="go" aria-hidden="true">›</span>
-                <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: false }" />
+                <div class="rt">
+                  <span class="go" aria-hidden="true">›</span>
+                  <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: false }" />
+                </div>
               </li>
             }
           </ul>
         }
 
-        <h2>Recientes</h2>
+        <h2 class="sec">Recientes <span class="count">{{ finished().length }}</span></h2>
         @if (finished().length === 0) {
           <p class="card">Aún no has terminado ninguna partida.</p>
         } @else {
@@ -114,8 +113,10 @@
                       </span>
                     }
                   </div>
+                  <div class="rt">
                   <svg class="chev" [class.up]="openCard() === r.id" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   <ng-container *ngTemplateOutlet="kebabTpl; context: { $implicit: r, canOpen: true }" />
+                  </div>
                 </div>
                 @if (openCard() === r.id) {
                   <div class="rbody">
