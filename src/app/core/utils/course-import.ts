@@ -25,7 +25,7 @@ export type ImportResult = { ok: true; data: ImportedCourse } | { ok: false; err
 const TEE_NAME: Record<TeeColor, string> = { white: 'blancas', yellow: 'amarillas', blue: 'azules', red: 'rojas' };
 
 /** Prompt para pegar en Gemini / ChatGPT / Claude junto con el nombre del campo, un PDF o la tarjeta oficial. */
-export const AI_PROMPT = `Eres un asistente que extrae datos de campos de golf para la app Golfty.
+const AI_PROMPT_TEMPLATE = `Eres un asistente que extrae datos de campos de golf para la app Golfty.
 
 Te voy a dar el nombre de un campo, un PDF o los datos de su tarjeta oficial. Quiero que extraigas la información y devuelvas SOLO un JSON válido, sin texto antes ni después, sin explicaciones y sin bloques de código markdown.
 
@@ -68,7 +68,21 @@ Reglas:
 Devuelve únicamente el JSON.
 
 Datos del campo:
-(escribe aquí el nombre del campo, o adjunta el PDF / pega los datos de la tarjeta)`;
+__CAMPO__
+
+Si te adjunto un PDF o pego los datos de la tarjeta oficial, úsalos como fuente principal; si no, busca los datos oficiales de ese campo. Recuerda: responde únicamente con el JSON.`;
+
+/** Prompt listo para pegar: ya incluye el nombre del campo y la localidad. */
+export function buildAiPrompt(name: string, place: string): string {
+  const lines = [`Nombre del campo: ${name.trim()}`];
+  if (place.trim()) lines.push(`Localidad / Provincia: ${place.trim()}`);
+  return AI_PROMPT_TEMPLATE.replace('__CAMPO__', () => lines.join('\n'));
+}
+
+/** Normaliza un nombre para compararlo: sin tildes, mayúsculas ni espacios extra. */
+export function normalizeName(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
 
 /** Ejemplo ficticio (18 hoyos) para ver el formato. */
 export function exampleCourseJson(): string {

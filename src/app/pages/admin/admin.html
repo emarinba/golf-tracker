@@ -11,6 +11,20 @@
       2) Pega aquí el JSON que te devuelva y pulsa «Rellenar formulario». Solo rellena el borrador: no se guarda ni se publica hasta que pulses «Guardar campo».
     </p>
 
+    <div class="pair">
+      <label>
+        Nombre del campo
+        <input type="text" placeholder="Golf Los Lagos" autocomplete="off"
+          [ngModel]="importName()" (ngModelChange)="importName.set($event); promptWarn.set(null)" />
+      </label>
+      <label>
+        Localidad / Provincia
+        <input type="text" placeholder="Zaragoza" autocomplete="off"
+          [ngModel]="importPlace()" (ngModelChange)="importPlace.set($event)" />
+      </label>
+    </div>
+    @if (promptWarn()) { <p class="hint warn" role="alert">{{ promptWarn() }}</p> }
+
     <div class="btns">
       <button type="button" class="btn small" (click)="copyPrompt()">{{ copied() ? '¡Copiado ✓' : 'Copiar prompt para IA' }}</button>
       <button type="button" class="btn small ghost" (click)="showExample.set(!showExample())">
@@ -29,9 +43,37 @@
     <label>
       JSON generado por la IA
       <textarea rows="8" spellcheck="false" placeholder='{ "name": "…", "tees": { … }, "holes": [ … ] }'
-        [ngModel]="importText()" (ngModelChange)="importText.set($event)"></textarea>
+        [ngModel]="importText()" (ngModelChange)="onImportText($event)"></textarea>
     </label>
     <button type="button" class="btn" (click)="fillFromJson(d)" [disabled]="!importText().trim()">Rellenar formulario</button>
+
+    @if (importPending(); as p) {
+      <div class="msg warn" role="alert">
+        @if (p.duplicates.length) {
+          <strong>
+            {{ p.duplicates.length === 1 ? 'Ya existe un campo dado de alta con ese nombre:' : 'Ya existen campos dados de alta con ese nombre:' }}
+          </strong>
+          <ul>
+            @for (c of p.duplicates; track c.id) {
+              <li>«{{ c.name }}» · {{ place(c) || 'sin localidad' }} · {{ c.holes_count }} hoyos · {{ c.is_published ? 'Publicado' : 'Borrador' }}</li>
+            }
+          </ul>
+          @if (p.isNew) { <p class="hint">Si continúas, al guardar se creará un campo duplicado.</p> }
+        }
+        @if (p.changes.length) {
+          <strong>Se sobrescribirán estos datos del formulario:</strong>
+          <ul>
+            @for (c of p.changes; track c) { <li>{{ c }}</li> }
+          </ul>
+        }
+        <div class="btns">
+          <button type="button" class="btn small" (click)="confirmImport(d)">
+            {{ p.isNew && !p.changes.length ? 'Continuar igualmente' : 'Sobrescribir datos en el formulario' }}
+          </button>
+          <button type="button" class="btn small ghost" (click)="cancelImport()">Cancelar</button>
+        </div>
+      </div>
+    }
 
     @if (importErrors().length) {
       <div class="msg error" role="alert">

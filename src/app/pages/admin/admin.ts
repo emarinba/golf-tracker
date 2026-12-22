@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Course, CourseInput, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { CoursesService } from '../../core/services/courses.service';
-import { AI_PROMPT, exampleCourseJson, parseCourseJson } from '../../core/utils/course-import';
+import { ImportedCourse, buildAiPrompt, exampleCourseJson, normalizeName, parseCourseJson } from '../../core/utils/course-import';
 
 type TeeNumbers = Record<TeeColor, number | null>;
 
@@ -31,6 +31,18 @@ interface Draft {
   slope: TeeNumbers;
   holes: HoleDraft[];
 }
+
+interface ImportPreview {
+  data: ImportedCourse;
+  /** Otros campos guardados con el mismo nombre. */
+  duplicates: Course[];
+  /** Resumen de datos del formulario que se van a sobrescribir. */
+  changes: string[];
+  /** true si el formulario es de un campo nuevo (sin guardar). */
+  isNew: boolean;
+}
+
+const fmtRating = (cr: number | null, slope: number | null): string => (cr == null ? '—' : `CR ${cr} / Slope ${slope ?? '—'}`);
 
 const emptyTees = (): TeeNumbers => ({ white: null, yellow: null, blue: null, red: null });
 
@@ -65,6 +77,11 @@ export class Admin implements OnInit {
   /** Si el portapapeles no está disponible, se muestra el prompt para copiarlo a mano. */
   readonly promptFallback = signal<string | null>(null);
   readonly exampleJson = exampleCourseJson();
+  readonly importName = signal('');
+  readonly importPlace = signal('');
+  readonly promptWarn = signal<string | null>(null);
+  /** Importación válida a la espera de que el usuario confirme (duplicado / sobrescritura). */
+  readonly importPending = signal<ImportPreview | null>(null);
 
   ngOnInit(): void {
     void this.load();
@@ -146,6 +163,8 @@ export class Admin implements OnInit {
             }))
           : this.generateHoles(c.holes_count),
       });
+      this.importName.set(c.name);
+      this.importPlace.set(this.place(c));
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {
@@ -198,16 +217,32 @@ export class Admin implements OnInit {
     this.importOk.set(null);
     this.showExample.set(false);
     this.promptFallback.set(null);
+    this.promptWarn.set(null);
+    this.importPending.set(null);
+    this.importName.set('');
+    this.importPlace.set('');
+  }
+
+  onImportText(v: string): void {
+    this.importText.set(v);
+    this.importPending.set(null); // el JSON cambió: la comparación pendiente ya no vale
   }
 
   async copyPrompt(): Promise<void> {
     this.promptFallback.set(null);
+    const name = this.importName().trim();
+    if (!name) {
+      this.promptWarn.set('Escribe al menos el nombre del campo para generar el prompt.');
+      return;
+    }
+    this.promptWarn.set(null);
+    const prompt = buildAiPrompt(name, this.importPlace());
     try {
-      await navigator.clipboard.writeText(AI_PROMPT);
+      await navigator.clipboard.writeText(prompt);
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2500);
     } catch {
-      this.promptFallback.set(AI_PROMPT);
+      this.promptFallback.set(prompt);
     }
   }
 
@@ -228,6 +263,73 @@ export class Admin implements OnInit {
     }
     this.importErrors.set([]);
 
+    // ¿Hay otro campo guardado con el mismo nombre? ¿Se van a pisar datos del formulario?
+    const key = normalizeName(data.name);
+    const duplicates = this.courses().filter((c) => c.id !== d.id && normalizeName(c.name) === key);
+    const changes = d.id ? this.diffImport(d, data) : [];
+    if (duplicates.length > 0 || changes.length > 0) {
+      this.importPending.set({ data, duplicates, changes, isNew: !d.id });
+      return;
+    }
+    this.applyImport(d, data);
+  }
+
+  /** Confirmado por el usuario: aplica el JSON pendiente al borrador. */
+  confirmImport(d: Draft): void {
+    const p = this.importPending();
+    if (!p) return;
+    this.importPending.set(null);
+    this.applyImport(d, p.data);
+  }
+
+  cancelImport(): void {
+    this.importPending.set(null);
+    this.importOk.set(null);
+  }
+
+  private diffImport(d: Draft, data: ImportedCourse): string[] {
+    const out: string[] = [];
+    const text = (label: string, before: string, after: string): void => {
+      if (after && after.trim() !== before.trim()) out.push(`${label}: «${before.trim() || 'vacío'}» → «${after.trim()}»`);
+    };
+    text('Nombre', d.name, data.name);
+    text('Ciudad', d.city, data.city);
+    text('Provincia', d.province, data.province);
+    text('País', d.country, data.country);
+    if (d.holes_count !== data.holes_count) out.push(`Número de hoyos: ${d.holes_count} → ${data.holes_count}`);
+
+    for (const t of TEES) {
+      if (d.cr[t] !== data.cr[t] || d.slope[t] !== data.slope[t]) {
+        out.push(`Barras ${TEE_LABEL[t].toLowerCase()}: ${fmtRating(d.cr[t], d.slope[t])} → ${fmtRating(data.cr[t], data.slope[t])}`);
+      }
+    }
+
+    const old = new Map(d.holes.map((h) => [h.hole_number, h]));
+    let changed = 0;
+    let par = 0;
+    let hcp = 0;
+    let dist = 0;
+    for (const h of data.holes) {
+      const prev = old.get(h.hole_number);
+      if (!prev) {
+        changed++;
+        continue;
+      }
+      const dPar = prev.par !== h.par;
+      const dHcp = prev.handicap_index !== h.handicap_index;
+      const dDist = TEES.some((t) => prev.distances[t] !== h.distances[t]);
+      if (dPar) par++;
+      if (dHcp) hcp++;
+      if (dDist) dist++;
+      if (dPar || dHcp || dDist) changed++;
+    }
+    if (changed > 0) {
+      out.push(`Hoyos con cambios: ${changed} de ${data.holes.length} (par: ${par}, hándicap: ${hcp}, distancias: ${dist})`);
+    }
+    return out;
+  }
+
+  private applyImport(d: Draft, data: ImportedCourse): void {
     const old = new Map(d.holes.map((h) => [h.hole_number, h]));
     d.name = data.name;
     if (data.city) d.city = data.city;
