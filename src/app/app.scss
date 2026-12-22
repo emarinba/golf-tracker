@@ -11,7 +11,8 @@
 }
 .brand { display: inline-flex; align-items: center; }
 /* Sin deformar ni recortar: la altura manda y el ancho se calcula por proporción */
-.logo { display: block; height: 2rem; width: auto; max-width: 40vw; object-fit: contain; }
+/* El logo trae su propio fondo verde: se muestra como una pastilla redondeada */
+.logo { display: block; height: 2.25rem; width: auto; max-width: 45vw; object-fit: contain; border-radius: 0.625rem; }
 .session { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .who { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
 

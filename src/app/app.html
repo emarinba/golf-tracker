@@ -8,7 +8,7 @@
 @if (auth.user()) {
   <header class="topbar">
     <a class="brand" routerLink="/round" [attr.aria-label]="appName">
-      <img class="logo" src="brand/logoweb.jpg" [alt]="appName" width="800" height="333" />
+      <img class="logo" src="brand/logoweb.jpg?v=2" [alt]="appName" width="800" height="379" />
     </a>
     <span class="session">
       <span class="who" [title]="auth.email() ?? ''">{{ auth.email() }}</span>
