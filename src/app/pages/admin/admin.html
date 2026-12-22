@@ -45,31 +45,41 @@
       <textarea rows="8" spellcheck="false" placeholder='{ "name": "…", "tees": { … }, "holes": [ … ] }'
         [ngModel]="importText()" (ngModelChange)="onImportText($event)"></textarea>
     </label>
-    <button type="button" class="btn" (click)="fillFromJson(d)" [disabled]="!importText().trim()">Rellenar formulario</button>
+    <button type="button" class="btn" (click)="fillFromJson(d)" [disabled]="!importText().trim() || importBusy()">{{ importBusy() ? 'Comprobando…' : 'Rellenar formulario' }}</button>
 
     @if (importPending(); as p) {
       <div class="msg warn" role="alert">
-        @if (p.duplicates.length) {
+        @if (p.target; as t) {
+          <strong>Ya existe un campo dado de alta con ese nombre:</strong>
+          <ul>
+            <li>«{{ t.course.name }}» · {{ place(t.course) || 'sin localidad' }} · {{ t.course.holes_count }} hoyos · {{ t.course.is_published ? 'Publicado' : 'Borrador' }}</li>
+          </ul>
+          <p class="hint">Puedes sobrescribirlo (se actualizará ese campo y sus hoyos, sin crear un duplicado) o crear uno nuevo igualmente.</p>
+        } @else if (p.duplicates.length) {
           <strong>
-            {{ p.duplicates.length === 1 ? 'Ya existe un campo dado de alta con ese nombre:' : 'Ya existen campos dados de alta con ese nombre:' }}
+            {{ p.duplicates.length === 1 ? 'Existe otro campo con ese nombre:' : 'Existen otros campos con ese nombre:' }}
           </strong>
           <ul>
             @for (c of p.duplicates; track c.id) {
               <li>«{{ c.name }}» · {{ place(c) || 'sin localidad' }} · {{ c.holes_count }} hoyos · {{ c.is_published ? 'Publicado' : 'Borrador' }}</li>
             }
           </ul>
-          @if (p.isNew) { <p class="hint">Si continúas, al guardar se creará un campo duplicado.</p> }
         }
+        @for (w of p.warnings; track w) { <p class="warnline">⚠ {{ w }}</p> }
+        @if (p.blocked) { <p class="warnline bad">⛔ {{ p.blocked }}</p> }
         @if (p.changes.length) {
-          <strong>Se sobrescribirán estos datos del formulario:</strong>
+          <strong>Se sobrescribirán estos datos:</strong>
           <ul>
             @for (c of p.changes; track c) { <li>{{ c }}</li> }
           </ul>
         }
         <div class="btns">
-          <button type="button" class="btn small" (click)="confirmImport(d)">
-            {{ p.isNew && !p.changes.length ? 'Continuar igualmente' : 'Sobrescribir datos en el formulario' }}
-          </button>
+          @if (p.target) {
+            <button type="button" class="btn small" (click)="confirmImport(d, 'overwrite')" [disabled]="!!p.blocked">Sobrescribir campo existente</button>
+            <button type="button" class="btn small ghost" (click)="confirmImport(d, 'new')">Crear como campo nuevo igualmente</button>
+          } @else {
+            <button type="button" class="btn small" (click)="confirmImport(d)">Sobrescribir datos en el formulario</button>
+          }
           <button type="button" class="btn small ghost" (click)="cancelImport()">Cancelar</button>
         </div>
       </div>

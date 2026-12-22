@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Course, CourseInput, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
+import { Course, CourseInput, Hole, HoleInput, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { CoursesService } from '../../core/services/courses.service';
 import { ImportedCourse, buildAiPrompt, exampleCourseJson, normalizeName, parseCourseJson } from '../../core/utils/course-import';
 
@@ -44,6 +44,12 @@ interface ImportPreview {
   changes: string[];
   /** true si el formulario es de un campo nuevo (sin guardar). */
   isNew: boolean;
+  /** Campo existente (mismo nombre) que se sobrescribiría en vez de crear un duplicado. */
+  target: { course: Course; draft: Draft } | null;
+  /** Avisos importantes (p. ej. cambia el número de hoyos). */
+  warnings: string[];
+  /** Motivo por el que no se puede sobrescribir (botón desactivado). */
+  blocked: string | null;
 }
 
 const fmtRating = (cr: number | null, slope: number | null): string => (cr == null ? '—' : `CR ${cr} / Slope ${slope ?? '—'}`);
@@ -140,44 +146,7 @@ export class Admin implements OnInit {
     this.busyId.set(c.id);
     try {
       const holes = await this.svc.getHoles(c.id);
-      const pick = (key: 'cr' | 'slope'): TeeNumbers => ({
-        white: c[`${key}_white` as const],
-        yellow: c[`${key}_yellow` as const],
-        blue: c[`${key}_blue` as const],
-        red: c[`${key}_red` as const],
-      });
-      this.draft.set({
-        id: c.id,
-        name: c.name,
-        city: c.city ?? '',
-        province: c.province ?? '',
-        country: c.country ?? '',
-        holes_count: c.holes_count,
-        is_published: c.is_published,
-        separateSex: holes.some((h) => h.handicap_index_women != null),
-        cr: pick('cr'),
-        slope: pick('slope'),
-        holes: holes.length
-          ? holes.map((h) => ({
-              id: h.id,
-              hole_number: h.hole_number,
-              par: h.par,
-              handicap_index: h.handicap_index_men ?? h.handicap_index,
-              handicap_women: h.handicap_index_women ?? null,
-              distances: {
-                white: h.distance_white,
-                yellow: h.distance_yellow,
-                blue: h.distance_blue,
-                red: h.distance_red,
-              },
-              tee_lat: h.tee_lat,
-              tee_lng: h.tee_lng,
-              green_lat: h.green_lat,
-              green_lng: h.green_lng,
-              plan_image_url: h.plan_image_url ?? '',
-            }))
-          : this.generateHoles(c.holes_count),
-      });
+      this.draft.set(this.buildDraft(c, holes));
       this.importName.set(c.name);
       this.importPlace.set(this.place(c));
     } catch (e) {
@@ -185,6 +154,48 @@ export class Admin implements OnInit {
     } finally {
       this.busyId.set(null);
     }
+  }
+
+  /** Borrador de edición de un campo guardado (con los id, GPS y plano de sus hoyos). */
+  private buildDraft(c: Course, holes: Hole[]): Draft {
+    const pick = (key: 'cr' | 'slope'): TeeNumbers => ({
+      white: c[`${key}_white` as const],
+      yellow: c[`${key}_yellow` as const],
+      blue: c[`${key}_blue` as const],
+      red: c[`${key}_red` as const],
+    });
+    return {
+      id: c.id,
+      name: c.name,
+      city: c.city ?? '',
+      province: c.province ?? '',
+      country: c.country ?? '',
+      holes_count: c.holes_count,
+      is_published: c.is_published,
+      separateSex: holes.some((h) => h.handicap_index_women != null),
+      cr: pick('cr'),
+      slope: pick('slope'),
+      holes: holes.length
+        ? holes.map((h) => ({
+            id: h.id,
+            hole_number: h.hole_number,
+            par: h.par,
+            handicap_index: h.handicap_index_men ?? h.handicap_index,
+            handicap_women: h.handicap_index_women ?? null,
+            distances: {
+              white: h.distance_white,
+              yellow: h.distance_yellow,
+              blue: h.distance_blue,
+              red: h.distance_red,
+            },
+            tee_lat: h.tee_lat,
+            tee_lng: h.tee_lng,
+            green_lat: h.green_lat,
+            green_lng: h.green_lng,
+            plan_image_url: h.plan_image_url ?? '',
+          }))
+        : this.generateHoles(c.holes_count),
+    };
   }
 
   async togglePublish(c: Course): Promise<void> {
@@ -234,6 +245,7 @@ export class Admin implements OnInit {
     this.promptFallback.set(null);
     this.promptWarn.set(null);
     this.importPending.set(null);
+    this.dupAccepted = false;
     this.importName.set('');
     this.importPlace.set('');
   }
@@ -261,18 +273,24 @@ export class Admin implements OnInit {
     }
   }
 
+  readonly importBusy = signal(false);
+  /** El usuario aceptó crear un campo con nombre repetido. */
+  private dupAccepted = false;
+
   /** Valida el JSON y rellena el borrador en memoria. No guarda nada en Supabase. */
-  fillFromJson(d: Draft): void {
+  async fillFromJson(d: Draft): Promise<void> {
     this.importOk.set(null);
+    this.importPending.set(null);
     const res = parseCourseJson(this.importText());
     if (!res.ok) {
       this.importErrors.set(res.errors);
       return;
     }
     const data = res.data;
-    if (!this.canChangeCount(d) && d.holes.length !== data.holes_count) {
+    const saved = d.holes.filter((h) => h.id).length;
+    if (saved > data.holes_count) {
       this.importErrors.set([
-        `Este campo ya tiene ${d.holes.length} hoyos guardados y el JSON trae ${data.holes_count}. Importa un JSON con ${d.holes.length} hoyos o crea un campo nuevo.`,
+        `Este campo tiene ${saved} hoyos guardados y el JSON solo trae ${data.holes_count}. No se pueden quitar hoyos (pueden estar en partidas ya jugadas): importa un JSON con ${saved} hoyos o crea un campo nuevo.`,
       ]);
       return;
     }
@@ -281,19 +299,79 @@ export class Admin implements OnInit {
     // ¿Hay otro campo guardado con el mismo nombre? ¿Se van a pisar datos del formulario?
     const key = normalizeName(data.name);
     const duplicates = this.courses().filter((c) => c.id !== d.id && normalizeName(c.name) === key);
+
+    // Campo nuevo con nombre repetido: ofrecemos vincularlo al existente (modo edición).
+    if (!d.id && duplicates.length > 0) {
+      const course = duplicates[0];
+      this.importBusy.set(true);
+      try {
+        const target = this.buildDraft(course, await this.svc.getHoles(course.id));
+        const targetSaved = target.holes.filter((h) => h.id).length;
+        const warnings = this.countWarnings(targetSaved, target.holes_count, data.holes_count);
+        const blocked =
+          targetSaved > data.holes_count
+            ? `El campo guardado tiene ${targetSaved} hoyos y el JSON solo trae ${data.holes_count}: no se pueden quitar hoyos.`
+            : null;
+        this.importPending.set({
+          data,
+          duplicates,
+          changes: this.diffImport(target, data),
+          isNew: true,
+          target: { course, draft: target },
+          warnings,
+          blocked,
+        });
+      } catch (e) {
+        this.importErrors.set([`No se pudo comprobar el campo existente: ${this.msg(e)}`]);
+      } finally {
+        this.importBusy.set(false);
+      }
+      return;
+    }
+
     const changes = d.id ? this.diffImport(d, data) : [];
     if (duplicates.length > 0 || changes.length > 0) {
-      this.importPending.set({ data, duplicates, changes, isNew: !d.id });
+      this.importPending.set({
+        data,
+        duplicates,
+        changes,
+        isNew: !d.id,
+        target: null,
+        warnings: d.id ? this.countWarnings(saved, d.holes_count, data.holes_count) : [],
+        blocked: null,
+      });
       return;
     }
     this.applyImport(d, data);
   }
 
-  /** Confirmado por el usuario: aplica el JSON pendiente al borrador. */
-  confirmImport(d: Draft): void {
+  private countWarnings(saved: number, current: number, incoming: number): string[] {
+    if (saved > 0 && incoming > saved) {
+      return [`El número de hoyos cambia de ${current} a ${incoming}: se actualizarán los hoyos 1–${saved} y se añadirán los hoyos ${saved + 1}–${incoming}.`];
+    }
+    return [];
+  }
+
+  /**
+   * Confirmado por el usuario.
+   * - 'overwrite' (con target): pasa a modo edición del campo existente y aplica el JSON encima.
+   * - 'new': aplica el JSON al borrador actual (si hay duplicado, acepta crearlo igualmente).
+   */
+  confirmImport(d: Draft, mode: 'overwrite' | 'new' = 'new'): void {
     const p = this.importPending();
     if (!p) return;
     this.importPending.set(null);
+    if (mode === 'overwrite' && p.target) {
+      if (p.blocked) return;
+      const target = p.target.draft;
+      this.draft.set(target); // el formulario queda vinculado al id del campo existente
+      this.applyImport(target, p.data);
+      this.importOk.set(
+        `Vinculado al campo existente «${p.target.course.name}»: al guardar se actualizará ese campo y sus hoyos (no se creará un duplicado). Revisa los datos y pulsa «Guardar campo».`,
+      );
+      return;
+    }
+    if (p.isNew && p.duplicates.length > 0) this.dupAccepted = true;
     this.applyImport(d, p.data);
   }
 
@@ -325,8 +403,10 @@ export class Admin implements OnInit {
     const old = new Map(d.holes.map((h) => [h.hole_number, h]));
     let changed = 0;
     let par = 0;
-    let hcp = 0;
+    let hcpH = 0;
+    let hcpD = 0;
     let dist = 0;
+    const sepEither = d.separateSex || data.separate_sex;
     for (const h of data.holes) {
       const prev = old.get(h.hole_number);
       if (!prev) {
@@ -334,16 +414,20 @@ export class Admin implements OnInit {
         continue;
       }
       const dPar = prev.par !== h.par;
-      const dHcp =
-        prev.handicap_index !== h.handicap_index || (data.separate_sex && prev.handicap_women !== h.handicap_index_women);
+      const dHcpH = prev.handicap_index !== h.handicap_index;
+      // Índice de damas efectivo antes/después (sin distinción = el general).
+      const prevD = d.separateSex ? (prev.handicap_women ?? prev.handicap_index) : prev.handicap_index;
+      const newD = data.separate_sex ? (h.handicap_index_women ?? h.handicap_index) : h.handicap_index;
+      const dHcpD = prevD !== newD;
       const dDist = TEES.some((t) => prev.distances[t] !== h.distances[t]);
       if (dPar) par++;
-      if (dHcp) hcp++;
+      if (dHcpH) hcpH++;
+      if (sepEither && dHcpD) hcpD++;
       if (dDist) dist++;
-      if (dPar || dHcp || dDist) changed++;
+      if (dPar || dHcpH || (sepEither && dHcpD) || dDist) changed++;
     }
     if (changed > 0) {
-      out.push(`Hoyos con cambios: ${changed} de ${data.holes.length} (par: ${par}, hándicap: ${hcp}, distancias: ${dist})`);
+      out.push(`Hoyos con cambios: ${changed} de ${data.holes.length} (par: ${par}, ${sepEither ? `Hcp H: ${hcpH}, Hcp D: ${hcpD}` : `hándicap: ${hcpH}`}, distancias: ${dist})`);
     }
     return out;
   }
@@ -366,7 +450,7 @@ export class Admin implements OnInit {
         hole_number: h.hole_number,
         par: h.par,
         handicap_index: h.handicap_index,
-        handicap_women: h.handicap_index_women,
+        handicap_women: data.separate_sex ? (h.handicap_index_women ?? h.handicap_index) : null,
         distances: { ...h.distances },
         tee_lat: prev?.tee_lat ?? null,
         tee_lng: prev?.tee_lng ?? null,
@@ -462,6 +546,11 @@ export class Admin implements OnInit {
     if (problem) {
       this.formError.set(problem);
       return;
+    }
+    if (!d.id && !this.dupAccepted) {
+      const key = normalizeName(d.name);
+      const dup = this.courses().find((c) => normalizeName(c.name) === key);
+      if (dup && !confirm(`Ya existe un campo llamado «${dup.name}»${this.place(dup) ? ` (${this.place(dup)})` : ''}. ¿Crear otro igualmente?`)) return;
     }
     this.formError.set(null);
     this.saving.set(true);

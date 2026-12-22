@@ -18,7 +18,7 @@ export interface ImportedCourse {
   province: string;
   country: string;
   holes_count: 9 | 18;
-  /** true si los hoyos traen handicap_index_women. */
+  /** true si algún hoyo tiene un índice de damas distinto al de caballeros. */
   separate_sex: boolean;
   cr: TeeNumbers;
   slope: TeeNumbers;
@@ -52,6 +52,8 @@ Estructura EXACTA (usa exactamente estos nombres de campo):
       "hole_number": 1,
       "par": 4,
       "handicap_index": 7,
+      "handicap_index_men": 7,
+      "handicap_index_women": 11,
       "distance_white": 385,
       "distance_yellow": 370,
       "distance_blue": 350,
@@ -64,7 +66,9 @@ Reglas:
 - "holes" debe tener exactamente 9 o 18 objetos, con hole_number consecutivo desde 1 (1..9 o 1..18), sin repetir ni saltarte ninguno.
 - "par": número entero entre 3 y 6.
 - "handicap_index": número entero entre 1 y 18 (el índice de hándicap / "stroke index" de la tarjeta), sin repetir entre hoyos.
-- Si la tarjeta tiene índices de hándicap DISTINTOS para caballeros y damas, añade en cada hoyo "handicap_index_men" y "handicap_index_women" (enteros de 1 a 18, sin repetir dentro de cada categoría, y en TODOS los hoyos) y pon en "handicap_index" el mismo valor que "handicap_index_men". Si solo hay un índice, devuelve únicamente "handicap_index" y NO incluyas "handicap_index_men" ni "handicap_index_women".
+- En CADA hoyo incluye los tres campos: "handicap_index", "handicap_index_men" (índice de hándicap de caballeros, entero 1–18) y "handicap_index_women" (índice de hándicap de damas, entero 1–18). Ninguno puede repetirse entre hoyos dentro de su categoría.
+- Si la tarjeta tiene índices DISTINTOS para caballeros y damas: "handicap_index_men" y "handicap_index_women" llevan cada uno el suyo, y "handicap_index" repite el de caballeros.
+- Si la tarjeta NO distingue por sexo (un solo índice por hoyo): repite ese único valor en "handicap_index", "handicap_index_men" y "handicap_index_women".
 - Distancias en METROS. Si la tarjeta está en yardas, conviértelas (1 yarda = 0,9144 m) y redondea al entero.
 - "cr" (Course Rating) y "slope" (Slope Rating) por barras: white = blancas, yellow = amarillas, blue = azules, red = rojas. Si una barra no existe o no tienes sus datos, pon "cr": null y "slope": null (ambos a la vez). El slope va de 55 a 155.
 - Si no hay distancia de una barra en algún hoyo, pon null en ese campo.
@@ -282,7 +286,8 @@ export function parseCourseJson(raw: string): ImportResult {
       province: str(obj['province']),
       country: str(obj['country']),
       holes_count: count,
-      separate_sex: holes.some((h) => h.handicap_index_women !== null),
+      // Solo hay distinción real si algún hoyo tiene un índice de damas distinto al general.
+      separate_sex: holes.some((h) => h.handicap_index_women !== null && h.handicap_index_women !== h.handicap_index),
       cr,
       slope,
       holes,
