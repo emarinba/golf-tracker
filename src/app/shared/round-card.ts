@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { Component, HostListener, computed, inject, input, output } from '@angular/core';
+import { Component, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { TEE_LABEL } from '../core/models/course';
 import { Round } from '../core/models/round';
+import { ShareService } from '../core/services/share.service';
 import { UiService } from '../core/services/ui.service';
 import { RoundStats, roundTitle } from '../core/utils/round-stats';
 import { CardTable } from './card-table';
@@ -34,6 +35,12 @@ import { MarqueeText } from './marquee-text';
             @if (menuOpen()) {
               <span class="kmenu" role="menu">
                 <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
+                @if (shareUrl(); as url) {
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); copyLink(url)">Copiar enlace</button>
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); setShare(false)">Dejar de compartir</button>
+                } @else {
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); setShare(true)">Compartir partida</button>
+                }
                 <button type="button" role="menuitem" class="danger" (click)="ui.menuOpen.set(null); remove.emit()">Borrar</button>
               </span>
             }
@@ -70,13 +77,30 @@ import { MarqueeText } from './marquee-text';
 /* Menú ⋮ flotante (no desplaza el layout ni se recorta) */
 .kebab { position: relative; flex: 0 0 auto; }
 .kbtn { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; &:hover, &.on { background: rgba(20, 83, 45, 0.1); } }
-.kmenu { position: absolute; z-index: 30; top: calc(100% + 0.125rem); right: 0; min-width: 9.5rem; display: flex; flex-direction: column; padding: 0.25rem; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 12px 32px rgba(15, 31, 23, 0.22);
+.kmenu { position: absolute; z-index: 30; top: calc(100% + 0.125rem); right: 0; min-width: 11rem; white-space: nowrap; display: flex; flex-direction: column; padding: 0.25rem; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 0.875rem; box-shadow: 0 12px 32px rgba(15, 31, 23, 0.22);
   button { font: inherit; font-size: 0.875rem; font-weight: 600; text-align: left; padding: 0.6rem 0.75rem; border: 0; border-radius: 0.625rem; background: none; cursor: pointer; color: var(--ink); &:hover { background: var(--green-100); } &.danger { color: var(--danger); &:hover { background: var(--danger-bg); } } } }
 
   `,
 })
 export class RoundCard {
   readonly ui = inject(UiService);
+  private readonly shareSvc = inject(ShareService);
+  /** Estado del enlace tras compartir/desactivar desde esta ficha (hasta que el listado se recargue). */
+  private readonly shareState = signal<{ share_code: string | null; share_enabled: boolean } | null>(null);
+  private busy = false;
+  readonly shareUrl = computed(() => this.shareSvc.urlOf(this.shareState() ?? this.round()));
+
+  async setShare(enabled: boolean): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    const res = await this.shareSvc.setShare(this.round().id, enabled);
+    if (res) this.shareState.set(res);
+    this.busy = false;
+  }
+
+  copyLink(url: string): Promise<void> {
+    return this.shareSvc.copyLink(url);
+  }
   readonly round = input.required<Round>();
   readonly stats = input<RoundStats | undefined>();
   readonly open = input(false);
