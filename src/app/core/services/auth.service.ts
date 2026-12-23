@@ -201,6 +201,17 @@ export class AuthService {
     return typeof url === 'string' && url ? url : null;
   });
 
+  /**
+   * Hándicap de referencia del jugador (perfil, BD o dispositivo). null si no hay valor válido.
+   * Precedencia en la app: hándicap propio de la partida > este valor > sin valor (nunca NaN).
+   */
+  readonly handicapIndex = computed<number | null>(() => {
+    const raw = this.profileValue('handicap_index');
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  });
+
   /** Ajustes locales (si la BD aún no tiene las columnas) por usuario. */
   private readonly localExtra = signal<Record<string, unknown>>({});
 
@@ -223,7 +234,7 @@ export class AuthService {
    * Guarda nickname/avatar en `profiles`. Si faltan las columnas (migración sin ejecutar) o la BD no deja
    * actualizar, se guarda en este dispositivo y se avisa con `local: true` (nunca rompe el perfil).
    */
-  async saveProfile(patch: { nickname?: string | null; avatar_type?: string; avatar_key?: string | null }): Promise<{ error: string | null; local: boolean }> {
+  async saveProfile(patch: { nickname?: string | null; avatar_type?: string; avatar_key?: string | null; handicap_index?: number | null }): Promise<{ error: string | null; local: boolean }> {
     const uid = this.user()?.id;
     if (!uid) return { error: 'No hay sesión activa.', local: false };
     const keepLocal = (reason: string) => {
@@ -245,6 +256,18 @@ export class AuthService {
     }
     if (!data?.length) return keepLocal('0 filas actualizadas (¿falta política RLS de UPDATE en profiles?)');
     this._profile.update((p) => (p ? { ...p, ...patch } : p));
+    // Ya está en BD: se descartan copias locales antiguas de esos campos para que no resuciten valores viejos.
+    const stale = this.readLocal(uid);
+    const keys = Object.keys(patch);
+    if (keys.some((k) => k in stale)) {
+      for (const k of keys) delete stale[k];
+      try {
+        localStorage.setItem(`golfty.profile.${uid}`, JSON.stringify(stale));
+      } catch {
+        /* almacenamiento no disponible */
+      }
+      this.localExtra.set(stale);
+    }
     return { error: null, local: false };
   }
 

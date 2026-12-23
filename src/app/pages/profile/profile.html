@@ -60,7 +60,30 @@
         <button type="submit" class="btn small" [disabled]="!canSave()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
       </div>
     </form>
-    @if (status(); as st) {
+    @if (statusScope() === 'datos' && status(); as st) {
+      <p class="status" [class.err]="st.kind === 'err'" [class.local]="st.kind === 'local'" [attr.role]="st.kind === 'err' ? 'alert' : 'status'">{{ st.text }}</p>
+    }
+  </section>
+
+  <!-- Jugador -->
+  <section class="card">
+    <h2 class="sec">Jugador</h2>
+    <form (ngSubmit)="saveHcp()" class="nick">
+      <label>
+        Hándicap de referencia
+        <input type="text" name="hcp" inputmode="decimal" autocomplete="off" placeholder="Ej. 22,5" [class.bad]="hcpInvalid()" [attr.aria-invalid]="hcpInvalid()" [ngModel]="hcpText()" (ngModelChange)="setHcp($event)" />
+      </label>
+      @if (hcpInvalid()) {
+        <p class="status err" role="alert">Introduce un número entre {{ hcpMin }} y {{ hcpMax }} (admite coma o punto).</p>
+      } @else {
+        <p class="hint">Se precarga al crear una partida; allí puedes cambiarlo. Déjalo vacío para borrarlo.</p>
+      }
+      <div class="row-save">
+        <span></span>
+        <button type="submit" class="btn small" [disabled]="!canSaveHcp()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+        @if (statusScope() === 'jugador' && status(); as st) {
       <p class="status" [class.err]="st.kind === 'err'" [class.local]="st.kind === 'local'" [attr.role]="st.kind === 'err' ? 'alert' : 'status'">{{ st.text }}</p>
     }
   </section>

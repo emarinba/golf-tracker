@@ -31,3 +31,6 @@
 .logout { margin: 1.5rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid rgba(15, 31, 23, 0.07); display: flex; justify-content: center; }
 .out { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1.25rem; font: inherit; font-size: 0.875rem; font-weight: 600; color: #9f1239; background: #fff; border: 1px solid #f3d0d6; border-radius: 9999px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
   &:hover { background: #fff1f2; border-color: #e9a8b3; } }
+
+.hint { margin: 0; font-size: 0.75rem; color: var(--muted); }
+input.bad { border-color: var(--danger); }

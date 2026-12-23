@@ -138,7 +138,7 @@ export class Round implements OnInit, OnDestroy {
     const c = this.selectedCourse();
     const h = this.hcp();
     const played = this.setupPlayed();
-    if (!c || h == null || played.length !== this.mode()) return null;
+    if (!c || h == null || !Number.isFinite(h) || played.length !== this.mode()) return null;
     const r = this.setupRating();
     return playingHandicap({
       exactHandicap: h,
@@ -335,9 +335,8 @@ export class Round implements OnInit, OnDestroy {
 
   async openSetup(): Promise<void> {
     this.error.set(null);
-    const raw = this.auth.profile()?.['exact_handicap'];
-    const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
-    this.hcp.set(Number.isFinite(n) ? n : null);
+    // Precarga el hándicap de referencia del perfil (se puede cambiar aquí; solo afecta a esta partida).
+    this.hcp.set(this.auth.handicapIndex());
     this.setupOverrides.set({});
     this.hpOverride.set(null);
     this.playDate.set(Round.today());
@@ -422,7 +421,7 @@ export class Round implements OnInit, OnDestroy {
   }
 
   setHcp(v: number | null): void {
-    this.hcp.set(v);
+    this.hcp.set(typeof v === 'number' && Number.isFinite(v) ? v : null);
     this.clearManual();
   }
 

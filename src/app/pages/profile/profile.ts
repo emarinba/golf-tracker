@@ -6,6 +6,17 @@ import { ToastService } from '../../core/services/toast.service';
 import { Avatar, GOLF_ICONS } from '../../shared/avatar';
 
 const NICK_MAX = 30;
+const HCP_MIN = -10;
+const HCP_MAX = 54;
+
+/** '' → null (limpiar); acepta coma o punto; 'invalid' si no es número o sale del rango. Redondea a 1 decimal. */
+function parseHcp(raw: string): number | null | 'invalid' {
+  const t = raw.trim().replace(',', '.');
+  if (t === '') return null;
+  if (!/^[+-]?\d+(\.\d+)?$/.test(t)) return 'invalid';
+  const n = Math.round(Number(t) * 10) / 10;
+  return Number.isFinite(n) && n >= HCP_MIN && n <= HCP_MAX ? n : 'invalid';
+}
 
 @Component({
   selector: 'app-profile',
@@ -27,8 +38,23 @@ export class Profile {
   readonly dirty = computed(() => this.nick().trim() !== (this.auth.nickname() ?? ''));
   readonly canSave = computed(() => this.dirty() && this.nick().trim().length <= NICK_MAX && !this.saving());
 
+  /** Hándicap de referencia: borrador (null = mostrar el guardado). */
+  private readonly hcpDraft = signal<string | null>(null);
+  readonly hcpText = computed(() => this.hcpDraft() ?? this.fmtHcp(this.auth.handicapIndex()));
+  private readonly hcpParsed = computed(() => parseHcp(this.hcpText()));
+  readonly hcpInvalid = computed(() => this.hcpParsed() === 'invalid');
+  readonly hcpDirty = computed(() => {
+    const p = this.hcpParsed();
+    return p !== 'invalid' && p !== this.auth.handicapIndex();
+  });
+  readonly canSaveHcp = computed(() => this.hcpDirty() && !this.hcpInvalid() && !this.saving());
+  readonly hcpMin = HCP_MIN;
+  readonly hcpMax = HCP_MAX;
+
   readonly saving = signal(false);
   readonly status = signal<{ kind: 'ok' | 'err' | 'local'; text: string } | null>(null);
+  /** Bloque donde se muestra `status`. */
+  readonly statusScope = signal<'datos' | 'jugador'>('datos');
   readonly pickerOpen = signal(false);
 
   readonly memberSince = computed(() => {
@@ -37,6 +63,27 @@ export class Profile {
     const txt = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(new Date(iso));
     return txt.charAt(0).toUpperCase() + txt.slice(1);
   });
+
+  private fmtHcp(n: number | null): string {
+    return n === null ? '' : String(n).replace('.', ',');
+  }
+
+  setHcp(v: string): void {
+    this.hcpDraft.set(v);
+    this.status.set(null);
+  }
+
+  async saveHcp(): Promise<void> {
+    const v = this.hcpParsed();
+    if (!this.canSaveHcp() || v === 'invalid') return;
+    this.saving.set(true);
+    this.status.set(null);
+    const res = await this.auth.saveProfile({ handicap_index: v });
+    this.saving.set(false);
+    this.statusScope.set('jugador');
+    this.report(res, v === null ? 'Hándicap de referencia eliminado.' : 'Hándicap de referencia guardado.');
+    if (!res.error) this.hcpDraft.set(null);
+  }
 
   setNick(v: string): void {
     this.draft.set(v);
@@ -48,6 +95,7 @@ export class Profile {
     this.saving.set(true);
     this.status.set(null);
     const value = this.nick().trim();
+    this.statusScope.set('datos');
     const res = await this.auth.saveProfile({ nickname: value || null });
     this.saving.set(false);
     this.report(res, 'Nombre guardado.');
@@ -58,6 +106,7 @@ export class Profile {
     if (this.saving()) return;
     this.saving.set(true);
     this.status.set(null);
+    this.statusScope.set('datos');
     const res = await this.auth.saveProfile({ avatar_type: type, avatar_key: key });
     this.saving.set(false);
     this.report(res, 'Avatar actualizado.');
