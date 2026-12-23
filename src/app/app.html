@@ -11,8 +11,27 @@
       <img class="logo" src="brand/logoweb.jpg?v=2" [alt]="appName" width="800" height="379" />
     </a>
     <span class="session">
-      <span class="who" [title]="auth.email() ?? ''">{{ auth.displayName() }}</span>
-      <button type="button" class="btn small ghost" (click)="signOut()">Salir</button>
+      <button type="button" class="me" [class.open]="menuOpen()" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'Menú de ' + auth.displayName()">
+        <span class="nick">{{ auth.displayName() }}</span>
+        <app-avatar class="av" [type]="auth.avatarType()" [iconKey]="auth.avatarKey()" [url]="auth.googleAvatar()" [name]="auth.displayName()" />
+      </button>
+      @if (menuOpen()) {
+        <div class="menu" role="menu" (click)="$event.stopPropagation()">
+          <div class="who" [title]="auth.email() ?? ''">
+            <strong>{{ auth.displayName() }}</strong>
+            <span>{{ auth.email() }}</span>
+          </div>
+          <a role="menuitem" routerLink="/profile" (click)="menuOpen.set(false)">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+            Editar perfil
+          </a>
+          <hr />
+          <button type="button" role="menuitem" class="danger" (click)="menuOpen.set(false); signOut()">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>
+            Cerrar sesión
+          </button>
+        </div>
+      }
     </span>
   </header>
 }

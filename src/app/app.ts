@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
 import { UiService } from './core/services/ui.service';
+import { Avatar } from './shared/avatar';
 
 interface NavItem {
   path: string;
@@ -13,7 +14,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Avatar],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -26,6 +27,24 @@ export class App {
 
   /** En partida, la navegación inferior solo aparece al hacer scroll hacia abajo o al llegar al final. */
   readonly navShown = signal(false);
+
+  /** Menú de perfil de la cabecera. */
+  readonly menuOpen = signal(false);
+
+  toggleMenu(e: Event): void {
+    e.stopPropagation();
+    this.menuOpen.update((v) => !v);
+  }
+
+  @HostListener('document:click')
+  onDocClick(): void {
+    if (this.menuOpen()) this.menuOpen.set(false);
+  }
+
+  @HostListener('window:keydown.escape')
+  onEsc(): void {
+    this.menuOpen.set(false);
+  }
   private lastY = 0;
 
   @HostListener('window:scroll')

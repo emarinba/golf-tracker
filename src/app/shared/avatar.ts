@@ -41,7 +41,7 @@ export function initialsOf(name: string): string {
       @case ('google') { <img class="img" [src]="url()" alt="" referrerpolicy="no-referrer" /> }
       @case ('icon') {
         @if (icon(); as ic) {
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg viewBox="-3 -3 30 30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             @for (p of ic.d; track $index) { <path [attr.d]="p" /> }
             @for (p of ic.dots ?? []; track $index) { <path [attr.d]="p" stroke-width="2.4" /> }
           </svg>
@@ -53,7 +53,8 @@ export function initialsOf(name: string): string {
   styles: `
     :host { display: inline-grid; place-items: center; width: var(--size, 2.5rem); height: var(--size, 2.5rem); border-radius: 50%; overflow: hidden; flex: 0 0 auto; background: var(--green-100); color: var(--green-900); }
     .img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    svg { width: 58%; height: 58%; }
+    /* viewBox con margen propio + 62 %: el dibujo ocupa ~37 % del círculo, con aire alrededor */
+    svg { width: 62%; height: 62%; }
     .ini { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: calc(var(--size, 2.5rem) * 0.38); letter-spacing: 0.02em; }
   `,
 })
