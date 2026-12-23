@@ -34,7 +34,7 @@
     <div class="kpi">
       <span class="k">Partidas</span>
       <strong>{{ all().length }}</strong>
-      <span class="mini">{{ n18() }} de 18 h · {{ n9() }} de 9 h</span>
+      <span class="mini">{{ n18() }} de 18 hoyos · {{ n9() }} de 9 hoyos</span>
     </div>
     <div class="kpi">
       <span class="k">Mejor Stableford</span>
@@ -72,7 +72,7 @@
         <div class="detail" aria-live="polite">
           <strong>{{ s.pts }} pts</strong>
           <span>{{ s.date }} · {{ s.title }}</span>
-          <span class="muted">{{ s.holes }} h · {{ s.gross }} golpes</span>
+          <span class="muted">{{ s.holes }} hoyos · {{ s.gross }} golpes</span>
         </div>
       }
     } @else {
@@ -89,7 +89,7 @@
       <li>
         <app-marquee class="nm" [text]="c.name" />
         <span class="badge">{{ c.n }} {{ c.n === 1 ? 'partida' : 'partidas' }}</span>
-        <span class="badge best" [attr.title]="'Mejor resultado'">★ {{ c.pts }} pts{{ c.holes === 9 ? ' · 9 h' : '' }}</span>
+        <span class="badge best" [attr.title]="'Mejor resultado'">★ {{ c.pts }} pts{{ c.holes === 9 ? ' · 9 hoyos' : '' }}</span>
       </li>
     }
   </ul>

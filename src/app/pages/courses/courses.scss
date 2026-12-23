@@ -10,7 +10,7 @@
   &:hover { border-color: var(--accent); transform: translateY(-1px); }
   .row1 { display: flex; align-items: center; gap: 0.5rem; min-width: 0;
     strong { flex: 1; min-width: 0; display: block; overflow: hidden; font-size: 0.9375rem; color: var(--ink); } }
-  .badge { flex: 0 0 auto; font-size: 0.625rem; font-weight: 600; letter-spacing: 0.03em; line-height: 1; padding: 0.2rem 0.45rem; border-radius: 9999px; background: var(--green-100); color: var(--green-900); }
+  .badge { flex: 0 0 auto; white-space: nowrap; font-size: 0.625rem; font-weight: 600; letter-spacing: 0.03em; line-height: 1; padding: 0.2rem 0.45rem; border-radius: 9999px; background: var(--green-100); color: var(--green-900); }
   .row2 { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; .dotsep { margin: 0 0.125rem; } }
 }
 

@@ -141,7 +141,7 @@
           <button type="button" class="course" (click)="open(c)">
             <span class="row1">
               <strong><app-marquee [text]="c.name" /></strong>
-              <span class="badge">{{ c.holes_count }} h</span>
+              <span class="badge">{{ c.holes_count }} hoyos</span>
             </span>
             <span class="row2">
               {{ place(c) || 'Sin localidad' }}@if (c.par_total) { <span class="dotsep">·</span> Par {{ c.par_total }} }

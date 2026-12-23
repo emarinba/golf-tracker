@@ -49,8 +49,8 @@ export class Evolution implements OnInit {
   readonly kind = signal<Kind>('all');
   readonly kinds: { v: Kind; label: string }[] = [
     { v: 'all', label: 'Todas' },
-    { v: 18, label: '18 h' },
-    { v: 9, label: '9 h' },
+    { v: 18, label: '18 hoyos' },
+    { v: 9, label: '9 hoyos' },
   ];
   readonly selectedId = signal<string | null>(null);
   readonly skeletonRows = [1, 2, 3];
@@ -83,13 +83,13 @@ export class Evolution implements OnInit {
 
   private readonly filtered = computed(() => this.all().filter((p) => this.kind() === 'all' || p.holes === this.kind()));
 
-  /** Mejor / media: por modalidad cuando se mira «Todas», para que 9 h y 18 h no se mezclen. */
+  /** Mejor / media: por modalidad cuando se mira «Todas», para que 9 y 18 hoyos no se mezclen. */
   private perKind(fn: (l: Pt[]) => number): { label: string; value: number }[] {
     const f = this.filtered();
     if (this.kind() !== 'all') return f.length ? [{ label: '', value: fn(f) }] : [];
     return ([18, 9] as const).flatMap((h) => {
       const l = f.filter((p) => p.holes === h);
-      return l.length ? [{ label: `${h} h`, value: fn(l) }] : [];
+      return l.length ? [{ label: `${h} hoyos`, value: fn(l) }] : [];
     });
   }
   readonly best = computed(() => this.perKind((l) => Math.max(...l.map((p) => p.pts))));
@@ -160,7 +160,7 @@ export class Evolution implements OnInit {
       if (!cur) m.set(r.course_id, { name: p.course, n: 1, best: p });
       else {
         cur.n++;
-        // Mejor resultado: se prefiere 18 h; a igualdad de modalidad, más puntos.
+        // Mejor resultado: se prefiere 18 hoyos; a igualdad de modalidad, más puntos.
         if (p.holes > cur.best.holes || (p.holes === cur.best.holes && p.pts > cur.best.pts)) cur.best = p;
       }
     }
