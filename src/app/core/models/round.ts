@@ -79,6 +79,12 @@ export interface SharedRound {
   }[];
 }
 
+/** Vista previa de un código de transferencia (RPC `preview_round_transfer`). */
+export interface TransferPreview {
+  state: 'ok' | 'own' | 'used' | 'expired' | 'missing';
+  round?: SharedRound;
+}
+
 export interface RoundDetail {
   round: Round;
   player: RoundPlayer;

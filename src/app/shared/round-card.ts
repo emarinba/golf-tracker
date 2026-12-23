@@ -41,6 +41,10 @@ import { MarqueeText } from './marquee-text';
                 } @else {
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); setShare(true)">Compartir partida</button>
                 }
+                @if (round().status !== 'in_progress') {
+                  <span class="ksep" role="separator"></span>
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); transfer()">Copiar a otra cuenta</button>
+                }
                 <button type="button" role="menuitem" class="danger" (click)="ui.menuOpen.set(null); remove.emit()">Borrar</button>
               </span>
             }
@@ -74,6 +78,8 @@ import { MarqueeText } from './marquee-text';
   span { padding: 0 0.4rem; border-radius: 9999px; background: var(--green-100); color: var(--green-900); font-size: 0.6875rem; line-height: 1.35rem; white-space: nowrap; } b { font-size: 0.8125rem; } }
 .rbody { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 0.5rem; border-top: 1px solid var(--line); .sc-scroll { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; &::-webkit-scrollbar { display: none; } } }
 
+/* Separador del menú ⋮ */
+.ksep { height: 1px; margin: 0.25rem 0.5rem; background: var(--line); }
 /* Menú ⋮ flotante (no desplaza el layout ni se recorta) */
 .kebab { position: relative; flex: 0 0 auto; }
 .kbtn { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; &:hover, &.on { background: rgba(20, 83, 45, 0.1); } }
@@ -96,6 +102,10 @@ export class RoundCard {
     const res = await this.shareSvc.setShare(this.round().id, enabled);
     if (res) this.shareState.set(res);
     this.busy = false;
+  }
+
+  transfer(): Promise<void> {
+    return this.shareSvc.transfer(this.round().id);
   }
 
   copyLink(url: string): Promise<void> {

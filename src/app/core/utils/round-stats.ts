@@ -1,5 +1,5 @@
 import { Hole } from '../models/course';
-import { Score } from '../models/round';
+import { Score, SharedRound } from '../models/round';
 import { Sex, holeIndexFor, stablefordPoints, totalsOf } from './golf';
 
 export type Result = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'none';
@@ -37,6 +37,14 @@ export function roundTitle(r: { name?: string | null; courses?: { name?: string 
 }
 
 export type HoleRow = { hole: Hole; score: Score };
+
+/** Hoyos de un resumen público/de transferencia (RPC) → filas para `statsOf`. */
+export function rowsFromShared(holes: SharedRound['holes']): HoleRow[] {
+  return holes.map((h) => ({
+    hole: { hole_number: h.hole_number, par: h.par, handicap_index: h.handicap_index, handicap_index_men: h.handicap_index_men, handicap_index_women: h.handicap_index_women } as unknown as Hole,
+    score: { strokes: h.strokes, extra_strokes: h.extra_strokes ?? 0, picked_up: !!h.picked_up } as unknown as Score,
+  }));
+}
 
 export function resultOf(par: number, strokes: number | null, pickedUp: boolean): Result {
   if (pickedUp) return 'double';

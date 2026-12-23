@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { PostgrestError } from '@supabase/supabase-js';
-import { NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch, SharedRound } from '../models/round';
+import { NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch, SharedRound, TransferPreview } from '../models/round';
 import { SupabaseService } from './supabase.service';
 
 function unwrap<T>(res: { data: T | null; error: PostgrestError | null }): T {
@@ -121,6 +121,31 @@ export class RoundsService {
       throw new Error(missing ? 'Falta ejecutar la migración supabase/migrations/rounds_share_link.sql.' : error.message);
     }
     return data as { share_code: string | null; share_enabled: boolean };
+  }
+
+  private transferError(e: { code?: string; message: string }): Error {
+    const missing = /function|schema cache|PGRST202|42883|relation|round_transfers/i.test(`${e.code ?? ''} ${e.message}`);
+    return new Error(missing ? 'Falta ejecutar la migración supabase/migrations/round_transfers.sql.' : e.message);
+  }
+
+  /** Genera un código de transferencia de un solo uso (7 días) para una partida terminada propia. */
+  async createTransfer(roundId: string): Promise<{ code: string; expires_at: string }> {
+    const { data, error } = await this.db.rpc('create_round_transfer', { p_round_id: roundId });
+    if (error) throw this.transferError(error);
+    return data as { code: string; expires_at: string };
+  }
+
+  async previewTransfer(code: string): Promise<TransferPreview> {
+    const { data, error } = await this.db.rpc('preview_round_transfer', { p_code: code });
+    if (error) throw this.transferError(error);
+    return data as TransferPreview;
+  }
+
+  /** Clona la partida en la cuenta actual. Devuelve el id de la copia. */
+  async claimTransfer(code: string): Promise<{ round_id: string; already: boolean }> {
+    const { data, error } = await this.db.rpc('claim_round_transfer', { p_code: code });
+    if (error) throw this.transferError(error);
+    return data as { round_id: string; already: boolean };
   }
 
   /** Resumen público por código (también para anónimos). null = no existe o está desactivado. */

@@ -1,0 +1,11 @@
+:host { display: block; max-width: 32rem; margin: 0 auto; min-width: 0; overflow-x: clip; }
+.card { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+h2 { margin: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.meta { margin: -0.375rem 0 0; font-size: 0.875rem; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem;
+  div { display: flex; flex-direction: column; padding: 0.625rem 0.75rem; background: var(--green-100); border-radius: 0.875rem; min-width: 0; }
+  small { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; white-space: nowrap; }
+  b { font-size: 1.5rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--green-900); } }
+.note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+.err { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--danger); }
+.empty { align-items: center; text-align: center; padding: 2rem 1rem; color: var(--muted); strong { color: var(--ink); } p { margin: 0 0 0.5rem; font-size: 0.875rem; } .btn { text-decoration: none; } }

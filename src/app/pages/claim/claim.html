@@ -1,0 +1,65 @@
+<header class="page-head">
+  <div>
+    <h1>Añadir partida</h1>
+    <p class="page-sub">Alguien quiere copiarte una partida terminada</p>
+  </div>
+</header>
+
+@if (loading()) {
+  <div class="card" aria-busy="true" aria-label="Cargando">
+    <span class="skel" style="height: 1.5rem; width: 65%"></span>
+    <span class="skel" style="height: 0.9rem; width: 45%"></span>
+    <div class="grid">@for (i of [1, 2, 3]; track i) { <span class="skel" style="height: 3.75rem"></span> }</div>
+  </div>
+} @else if (failed()) {
+  <section class="card empty">
+    <strong>No se pudo cargar la transferencia</strong>
+    <p>{{ error() ?? 'Inténtalo de nuevo en unos minutos.' }}</p>
+    <a class="btn small" routerLink="/round">Ir a Mis partidas</a>
+  </section>
+} @else {
+  @switch (preview()?.state) {
+    @case ('ok') {
+      <article class="card">
+        <h2>{{ title() }}</h2>
+        <p class="meta">{{ date() }} · {{ data()!.holes_played }} hoyos@if (data()!.playing_handicap !== null) { · Hcp de juego {{ data()!.playing_handicap }} }</p>
+        <div class="grid">
+          <div><small>Golpes</small><b>{{ stats().gross }}</b></div>
+          <div><small>Pts Hcp</small><b>{{ stats().stableford }}</b></div>
+          <div><small>Pts Scratch</small><b>{{ stats().scratch }}</b></div>
+        </div>
+        <p class="note">Se añadirá una copia a tu Histórico y a tu Evolución, con el mismo hándicap y los mismos golpes. La original no cambia.</p>
+        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+        <button type="button" class="btn big" (click)="claim()" [disabled]="claiming()">{{ claiming() ? 'Añadiendo…' : 'Añadir a mi histórico' }}</button>
+      </article>
+    }
+    @case ('own') {
+      <section class="card empty">
+        <strong>Esta partida ya es tuya</strong>
+        <p>Compártele este enlace a otra persona para que la añada a su cuenta.</p>
+        <a class="btn small" routerLink="/history">Ir al Histórico</a>
+      </section>
+    }
+    @case ('used') {
+      <section class="card empty">
+        <strong>Este enlace ya se ha usado</strong>
+        <p>Cada enlace de transferencia sirve una sola vez. Pide uno nuevo a quien te lo envió.</p>
+        <a class="btn small" routerLink="/round">Ir a Mis partidas</a>
+      </section>
+    }
+    @case ('expired') {
+      <section class="card empty">
+        <strong>Este enlace ha caducado</strong>
+        <p>Los enlaces de transferencia duran 7 días. Pide uno nuevo a quien te lo envió.</p>
+        <a class="btn small" routerLink="/round">Ir a Mis partidas</a>
+      </section>
+    }
+    @default {
+      <section class="card empty">
+        <strong>Enlace no disponible</strong>
+        <p>Este enlace de transferencia no existe.</p>
+        <a class="btn small" routerLink="/round">Ir a Mis partidas</a>
+      </section>
+    }
+  }
+}

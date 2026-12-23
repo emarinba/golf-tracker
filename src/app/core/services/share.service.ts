@@ -53,6 +53,18 @@ export class ShareService {
     }
   }
 
+  /** Genera un código de transferencia (un solo uso, 7 días) y copia su enlace /claim/:code. */
+  async transfer(roundId: string): Promise<void> {
+    try {
+      const { code } = await this.rounds.createTransfer(roundId);
+      const url = `${window.location.origin}/claim/${code}`;
+      if (await this.copy(url)) this.toast.show('Enlace de transferencia copiado (un solo uso, caduca en 7 días)');
+      else this.toast.show('Enlace creado, pero no se pudo copiar', 'info');
+    } catch (e) {
+      this.toast.show(e instanceof Error ? e.message : 'No se pudo generar la transferencia.', 'error');
+    }
+  }
+
   async copyLink(url: string): Promise<void> {
     if (await this.copy(url)) this.toast.show('Enlace copiado');
     else this.toast.show('No se pudo copiar: selecciónalo y cópialo', 'error');

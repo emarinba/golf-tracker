@@ -1,11 +1,10 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Hole } from '../../core/models/course';
-import { Score, SharedRound } from '../../core/models/round';
+import { SharedRound } from '../../core/models/round';
 import { AuthService } from '../../core/services/auth.service';
 import { RoundsService } from '../../core/services/rounds.service';
 import { UiService } from '../../core/services/ui.service';
-import { HoleRow, statsOf } from '../../core/utils/round-stats';
+import { HoleRow, rowsFromShared, statsOf } from '../../core/utils/round-stats';
 import { CardTable } from '../../shared/card-table';
 
 const TEE: Record<string, string> = { white: 'Blancas', yellow: 'Amarillas', blue: 'Azules', red: 'Rojas' };
@@ -34,12 +33,7 @@ export class Shared implements OnInit {
   }
 
   /** Mismas cuentas que el resumen de partida: hoyo a hoyo con el par e índices del campo. */
-  private readonly rows = computed<HoleRow[]>(() =>
-    (this.data()?.holes ?? []).map((h) => ({
-      hole: { hole_number: h.hole_number, par: h.par, handicap_index: h.handicap_index, handicap_index_men: h.handicap_index_men, handicap_index_women: h.handicap_index_women } as unknown as Hole,
-      score: { strokes: h.strokes, extra_strokes: h.extra_strokes ?? 0, picked_up: !!h.picked_up } as unknown as Score,
-    })),
-  );
+  private readonly rows = computed<HoleRow[]>(() => rowsFromShared(this.data()?.holes ?? []));
   readonly stats = computed(() => statsOf(this.rows(), this.data()?.holes_played ?? 18, 'men'));
   readonly toPar = computed(() => {
     const r = this.rows().filter((x) => x.score.strokes != null && !x.score.picked_up);
