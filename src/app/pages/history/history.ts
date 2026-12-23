@@ -306,6 +306,10 @@ export class History implements OnInit {
     this.openCard.update((c) => (c === id ? null : id));
   }
 
+  onEdited(r: Round): void {
+    this.rounds.update((l) => l.map((x) => (x.id === r.id ? { ...x, ...r } : x)));
+  }
+
   open(r: Round): void {
     // Importada solo con resumen (sin scores): no hay tarjeta que abrir, se ofrece importar los hoyos.
     if (this.stats()[r.id]?.imported) {

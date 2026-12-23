@@ -110,7 +110,7 @@
         <li>
           <app-round-card
             [round]="r" [stats]="stats()[r.id]" [open]="openCard() === r.id"
-            (toggle)="toggle(r.id)" (openRound)="open(r)" (remove)="remove(r)"
+            (toggle)="toggle(r.id)" (openRound)="open(r)" (remove)="remove(r)" (edited)="onEdited($event)"
           />
         </li>
       }

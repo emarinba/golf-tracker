@@ -7,18 +7,19 @@ import { ShareService } from '../core/services/share.service';
 import { UiService } from '../core/services/ui.service';
 import { RoundStats, roundTitle } from '../core/utils/round-stats';
 import { CardTable } from './card-table';
+import { RoundEdit } from './round-edit';
 import { MarqueeText } from './marquee-text';
 
 /** Ficha compacta de una partida finalizada: resumen arriba y tarjeta de golf desplegable. */
 @Component({
   selector: 'app-round-card',
-  imports: [DatePipe, CardTable, MarqueeText],
+  imports: [DatePipe, CardTable, MarqueeText, RoundEdit],
   template: `
     <div class="rcard" [class.open]="open()">
       <div class="rhead" role="button" tabindex="0" [attr.aria-expanded]="open()" (click)="toggle.emit()" (keydown.enter)="toggle.emit()">
         <div class="info">
           <strong><app-marquee [text]="title()" /></strong>
-          <span class="sub">{{ round().created_at | date: 'dd/MM/yyyy' }} · {{ tee() }} · {{ round().holes_played }} hoyos</span>
+          <span class="sub">{{ shown().created_at | date: 'dd/MM/yyyy' }} · {{ tee() }} · {{ shown().holes_played }} hoyos</span>
           @if (stats(); as st) {
             <span class="chips">
               <span><b>{{ st.gross }}</b> golpes</span>
@@ -39,6 +40,7 @@ import { MarqueeText } from './marquee-text';
                 @if (!stats()?.imported) {
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
                 }
+                <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); editing.set(true)">Editar partida</button>
                 <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); importHoles()">Importar hoyos (JSON)</button>
                 @if (shareUrl(); as url) {
                   @if (canNativeShare) { <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); send(url)">Compartir…</button> }
@@ -72,6 +74,7 @@ import { MarqueeText } from './marquee-text';
         </div>
       }
     </div>
+    @if (editing()) { <app-round-edit [round]="shown()" (saved)="onSaved($event)" (closed)="editing.set(false)" /> }
   `,
   styles: `
     :host { display: block; width: 100%; max-width: 100%; min-width: 0; }
@@ -126,7 +129,7 @@ export class RoundCard {
 
   readonly canNativeShare = this.shareSvc.canNativeShare;
   private info() {
-    return this.shareSvc.infoOf(this.round(), this.stats());
+    return this.shareSvc.infoOf(this.shown(), this.stats());
   }
 
   send(url: string): Promise<void> {
@@ -143,8 +146,20 @@ export class RoundCard {
   readonly openRound = output<void>();
   readonly remove = output<void>();
 
+  /** Cambios de cabecera hechos desde esta ficha (hasta que el listado se recargue). */
+  private readonly patch = signal<Partial<Round>>({});
+  readonly shown = computed<Round>(() => ({ ...this.round(), ...this.patch() }));
+  readonly editing = signal(false);
+  readonly edited = output<Round>();
+
+  onSaved(r: Round): void {
+    this.patch.set({ course_id: r.course_id, created_at: r.created_at, name: r.name, courses: r.courses });
+    this.editing.set(false);
+    this.edited.emit(r);
+  }
+
   readonly menuOpen = computed(() => this.ui.menuOpen() === this.round().id);
-  readonly title = computed(() => roundTitle(this.round()));
+  readonly title = computed(() => roundTitle(this.shown()));
   readonly tee = computed(() => {
     const t = this.round().round_players?.[0]?.tee_color;
     return t ? TEE_LABEL[t] : '';

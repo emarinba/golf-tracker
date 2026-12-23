@@ -138,6 +138,49 @@ export class RoundsService {
   }
 
   /**
+   * Edita la cabecera (campo, fecha, nombre). Si cambia el campo, los scores se re-enlazan a los hoyos del campo nuevo
+   * por número de hoyo (si falta alguno, se rechaza antes de tocar nada). Si falla el re-enlace, se revierte el campo.
+   */
+  async updateRound(roundId: string, current: Round, patch: { course_id?: string; created_at?: string; name?: string | null }): Promise<void> {
+    let remap: { id: string; hole_id: string }[] = [];
+    let oldRemap: { id: string; hole_id: string }[] = [];
+    if (patch.course_id && patch.course_id !== current.course_id) {
+      const holes: { id: string; hole_number: number }[] = unwrap(await this.db.from('holes').select('id, hole_number').eq('course_id', patch.course_id));
+      const course: { holes_count: number } = unwrap(await this.db.from('courses').select('holes_count').eq('id', patch.course_id).single());
+      if (course.holes_count === 9 && current.holes_played === 18) throw new Error('El campo elegido tiene 9 hoyos y la partida es de 18.');
+      const players: { id: string }[] = unwrap(await this.db.from('round_players').select('id').eq('round_id', roundId));
+      const scores: Pick<Score, 'id' | 'hole_id' | 'hole_number'>[] = players.length
+        ? unwrap(await this.db.from('scores').select('id, hole_id, hole_number').in('round_player_id', players.map((p) => p.id)))
+        : [];
+      if (scores.length) {
+        const byNum = new Map(holes.map((h) => [h.hole_number, h.id]));
+        const lacking = scores.filter((s) => !byNum.has(s.hole_number)).map((s) => s.hole_number);
+        if (lacking.length) throw new Error(`El campo elegido no tiene cargados los hoyos ${[...new Set(lacking)].sort((a, b) => a - b).join(', ')}.`);
+        remap = scores.map((s) => ({ id: s.id, hole_id: byNum.get(s.hole_number) as string }));
+        oldRemap = scores.map((s) => ({ id: s.id, hole_id: s.hole_id }));
+      }
+    }
+    const { data, error } = await this.db.from('rounds').update(patch).eq('id', roundId).select('id');
+    if (error) {
+      console.error('[Golfty] updateRound', error);
+      if (/name/i.test(error.message) && /column|schema cache/i.test(error.message)) throw new Error('Falta la columna «name»: ejecuta supabase/migrations/rounds_name.sql.');
+      throw new Error(error.message);
+    }
+    if (!data?.length) throw new Error('La base de datos no permitió editar la partida (0 filas actualizadas; revisa la política de UPDATE en «rounds»).');
+    try {
+      for (const r of remap) {
+        const u = await this.db.from('scores').update({ hole_id: r.hole_id }).eq('id', r.id).select('id');
+        if (u.error || !u.data?.length) throw new Error(u.error?.message ?? 'No se pudieron re-enlazar los golpes al campo nuevo.');
+      }
+    } catch (e) {
+      // Revierte para no dejar golpes enlazados a otro campo.
+      for (const r of oldRemap) await this.db.from('scores').update({ hole_id: r.hole_id }).eq('id', r.id);
+      await this.db.from('rounds').update({ course_id: current.course_id }).eq('id', roundId);
+      throw e;
+    }
+  }
+
+  /**
    * Sobrescribe los golpes hoyo a hoyo de un jugador. Si la inserción falla, restaura los scores anteriores
    * para no perder datos. `extraOf` da los golpes de ventaja de los hoyos que no tenían fila.
    */

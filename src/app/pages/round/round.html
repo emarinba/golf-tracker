@@ -87,7 +87,7 @@
               <li>
                 <app-round-card
                   [round]="r" [stats]="stats()[r.id]" [open]="openCard() === r.id"
-                  (toggle)="toggleCard(r.id)" (openRound)="resume(r)" (remove)="remove(r)"
+                  (toggle)="toggleCard(r.id)" (openRound)="resume(r)" (remove)="remove(r)" (edited)="onEdited($event)"
                 />
               </li>
             }

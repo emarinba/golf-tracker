@@ -123,6 +123,10 @@ export class Round implements OnInit, OnDestroy {
     void this.resume(r);
   }
 
+  onEdited(r: RoundModel): void {
+    this.recent.update((l) => l.map((x) => (x.id === r.id ? { ...x, ...r } : x)));
+  }
+
   menuRemove(r: RoundModel): void {
     this.menuOpen.set(null);
     void this.remove(r);
