@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { PostgrestError } from '@supabase/supabase-js';
-import { NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch } from '../models/round';
+import { NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch, SharedRound } from '../models/round';
 import { SupabaseService } from './supabase.service';
 
 function unwrap<T>(res: { data: T | null; error: PostgrestError | null }): T {
@@ -110,6 +110,24 @@ export class RoundsService {
       console.error('[Golfty] updateScore', msg, scoreId);
       throw new Error(msg);
     }
+  }
+
+  /** Activa/desactiva el enlace público de la partida (solo el propietario). Devuelve código y estado. */
+  async setShare(roundId: string, enabled: boolean): Promise<{ share_code: string | null; share_enabled: boolean }> {
+    const { data, error } = await this.db.rpc('set_round_share', { p_round_id: roundId, p_enabled: enabled });
+    if (error) {
+      console.error('[Golfty] setShare', error);
+      const missing = /function|schema cache|PGRST202|42883|column/i.test(`${error.code ?? ''} ${error.message}`);
+      throw new Error(missing ? 'Falta ejecutar la migración supabase/migrations/rounds_share_link.sql.' : error.message);
+    }
+    return data as { share_code: string | null; share_enabled: boolean };
+  }
+
+  /** Resumen público por código (también para anónimos). null = no existe o está desactivado. */
+  async getShared(code: string): Promise<SharedRound | null> {
+    const { data, error } = await this.db.rpc('get_shared_round', { p_code: code });
+    if (error) throw new Error(error.message);
+    return (data as SharedRound | null) ?? null;
   }
 
   /** Cambia el estado de la partida y verifica que la fila realmente se actualizó. */

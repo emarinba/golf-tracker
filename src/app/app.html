@@ -5,7 +5,7 @@
   </div>
 }
 
-@if (auth.user() && !ui.focus()) {
+@if (auth.user() && !ui.focus() && !ui.publicView()) {
   <header class="topbar">
     <a class="brand" routerLink="/round" [attr.aria-label]="appName">
       <img class="logo" src="brand/logoweb.jpg?v=3" [alt]="appName" width="800" height="379" />
@@ -38,9 +38,9 @@
 
 <app-toasts />
 
-<main class="content" [class.has-nav]="auth.user()" [class.focus]="ui.focus()"><router-outlet /></main>
+<main class="content" [class.has-nav]="auth.user() && !ui.publicView()" [class.focus]="ui.focus()"><router-outlet /></main>
 
-@if (auth.user()) {
+@if (auth.user() && !ui.publicView()) {
   <nav class="pill" [class.auto]="ui.focus()" [class.show]="navShown()" aria-label="Navegación principal">
     @for (l of links(); track l.path) {
       <a [routerLink]="l.path" routerLinkActive="active" [attr.aria-label]="l.label">

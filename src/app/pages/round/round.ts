@@ -173,6 +173,72 @@ export class Round implements OnInit, OnDestroy {
 
   // ---- Partida ----
   readonly round = signal<RoundModel | null>(null);
+
+  // ---- Compartir (enlace corto público de solo lectura) ----
+  readonly shareBusy = signal(false);
+  readonly shareUrl = computed(() => {
+    const r = this.round();
+    return r?.share_enabled && r.share_code ? `${window.location.origin}/s/${r.share_code}` : null;
+  });
+
+  /** Copia al portapapeles; si el navegador no deja, prueba el método clásico. Devuelve si se logró. */
+  private async copy(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  async setShare(enabled: boolean): Promise<void> {
+    const r = this.round();
+    if (!r || this.shareBusy()) return;
+    this.shareBusy.set(true);
+    try {
+      const res = await this.roundsSvc.setShare(r.id, enabled);
+      this.round.update((x) => (x ? { ...x, share_code: res.share_code, share_enabled: res.share_enabled } : x));
+      if (!enabled) this.toast.show('Enlace desactivado', 'info');
+      else if (await this.copy(this.shareUrl() ?? '')) this.toast.show('Enlace copiado');
+      else this.toast.show('Enlace creado: cópialo del recuadro', 'info');
+    } catch (e) {
+      this.toast.show(e instanceof Error ? e.message : 'No se pudo compartir.', 'error');
+    } finally {
+      this.shareBusy.set(false);
+    }
+  }
+
+  async copyLink(): Promise<void> {
+    const url = this.shareUrl();
+    if (!url) return;
+    if (await this.copy(url)) this.toast.show('Enlace copiado');
+    else this.toast.show('No se pudo copiar: selecciónalo y cópialo', 'error');
+  }
+
+  /** Texto rápido con el resultado (más el enlace si está activo). */
+  async copyText(): Promise<void> {
+    const r = this.round();
+    const t = this.totals();
+    if (!r) return;
+    const date = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(r.created_at));
+    const par = `${t.toPar > 0 ? '+' : ''}${t.toPar}`;
+    const url = this.shareUrl();
+    const txt = `${r.courses?.name ?? 'Golf'} · ${date} · ${t.gross} golpes (${par}) · ${t.stableford} pts Hcp${url ? `\n${url}` : ''}`;
+    if (await this.copy(txt)) this.toast.show('Texto copiado');
+    else this.toast.show('No se pudo copiar el texto', 'error');
+  }
   readonly player = signal<RoundPlayer | null>(null);
   readonly holes = signal<Hole[]>([]);
   readonly scores = signal<Score[]>([]);

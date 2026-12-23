@@ -346,6 +346,23 @@
               <button type="button" class="btn big ready" (click)="finish()" [disabled]="finishing()">{{ finishing() ? 'Guardando…' : 'Finalizar partida' }}</button>
             }
             <button type="button" class="btn ghost" (click)="goto(rows().length - 1)">Volver al último hoyo</button>
+
+            <!-- Compartir tarjeta (enlace público de solo lectura) -->
+            <div class="share">
+              @if (shareUrl(); as url) {
+                <input class="share-url" type="text" readonly [value]="url" aria-label="Enlace para compartir" (focus)="$any($event.target).select()" />
+                <div class="share-row">
+                  <button type="button" class="btn small" (click)="copyLink()">Copiar enlace</button>
+                  <button type="button" class="btn small ghost" (click)="copyText()">Copiar texto</button>
+                  <button type="button" class="btn small ghost" (click)="setShare(false)" [disabled]="shareBusy()">Dejar de compartir</button>
+                </div>
+              } @else {
+                <div class="share-row">
+                  <button type="button" class="btn small ghost" (click)="setShare(true)" [disabled]="shareBusy()">{{ shareBusy() ? 'Creando…' : round()?.share_code ? 'Reactivar enlace' : 'Compartir tarjeta' }}</button>
+                  <button type="button" class="btn small ghost" (click)="copyText()">Copiar texto</button>
+                </div>
+              }
+            </div>
           </div>
         </ng-template>
 

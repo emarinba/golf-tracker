@@ -1,0 +1,47 @@
+<header class="bar">
+  <a routerLink="/" class="brand" aria-label="Golfty">
+    <img src="brand/logoweb.jpg?v=3" alt="Golfty" width="800" height="379" />
+  </a>
+</header>
+
+@switch (state()) {
+  @case ('loading') {
+    <div class="card" aria-busy="true" aria-label="Cargando tarjeta">
+      <span class="skel" style="height: 1.5rem; width: 65%"></span>
+      <span class="skel" style="height: 0.9rem; width: 45%; margin-top: 0.5rem"></span>
+      <div class="grid">@for (i of [1, 2, 3, 4]; track i) { <span class="skel" style="height: 3.75rem"></span> }</div>
+      <span class="skel" style="height: 9rem"></span>
+    </div>
+  }
+  @case ('ok') {
+    <article class="card">
+      <h1>{{ title() }}</h1>
+      <p class="meta">
+        {{ date() }} · {{ data()!.holes_played }} hoyos@if (place()) { · {{ place() }} }@if (tee()) { · {{ tee() }} }
+        @if (data()!.status !== 'completed') { · <span class="live">En curso</span> }
+      </p>
+      <div class="grid">
+        <div><small>Golpes</small><b>{{ stats().gross }}</b><em>{{ toPar() > 0 ? '+' : '' }}{{ toPar() }} al par</em></div>
+        <div><small>Pts Hcp</small><b>{{ stats().stableford }}</b></div>
+        <div><small>Pts Scratch</small><b>{{ stats().scratch }}</b></div>
+        @if (data()!.playing_handicap !== null) { <div><small>Hcp de juego</small><b>{{ data()!.playing_handicap }}</b></div> } @else { <div><small>Hoyos</small><b>{{ stats().done }}/{{ stats().total }}</b></div> }
+      </div>
+      @if (stats().cols.length) { <app-card-table [cols]="stats().cols" [interactive]="false" /> }
+    </article>
+
+    @if (!auth.loading() && !auth.user()) {
+      <section class="cta">
+        <p>¿Quieres llevar tus propias tarjetas?</p>
+        <a class="btn" routerLink="/auth" [queryParams]="{ redirect: redirect }">Identificarte / Registrarte</a>
+      </section>
+    }
+  }
+  @default {
+    <section class="card empty">
+      <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /><path d="m4 4 16 16" /></svg>
+      <strong>{{ state() === 'error' ? 'No se pudo cargar la tarjeta' : 'Enlace no disponible' }}</strong>
+      <p>{{ state() === 'error' ? 'Inténtalo de nuevo en unos minutos.' : 'Este enlace no existe o su propietario ha dejado de compartirlo.' }}</p>
+      <a class="btn small" routerLink="/">Ir a Golfty</a>
+    </section>
+  }
+}

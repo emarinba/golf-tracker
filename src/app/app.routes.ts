@@ -15,6 +15,7 @@ export const routes: Routes = [
   { path: 'round', canActivate: [authGuard], loadComponent: () => import('./pages/round/round').then((m) => m.Round) },
   { path: 'history', canActivate: [authGuard], loadComponent: () => import('./pages/history/history').then((m) => m.History) },
   { path: 'evolution', canActivate: [authGuard], loadComponent: () => import('./pages/evolution/evolution').then((m) => m.Evolution) },
+  { path: 's/:code', loadComponent: () => import('./pages/shared/shared').then((m) => m.Shared) },
   { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./pages/profile/profile').then((m) => m.Profile) },
   { path: 'admin', canActivate: [authGuard, adminGuard], loadComponent: () => import('./pages/admin/admin').then((m) => m.Admin) },
   { path: '**', redirectTo: '' },
