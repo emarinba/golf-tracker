@@ -17,6 +17,20 @@ export class CoursesService {
     return unwrap(await this.db.from('courses').select('*').eq('is_published', true).order('name'));
   }
 
+  /** «Campo rápido»: solo nombre y 9/18 hoyos, sin publicar. Puede fallar si el usuario no tiene permiso de INSERT. */
+  async createQuick(name: string, holes: 9 | 18): Promise<Course> {
+    const input = {
+      name, city: null, province: null, country: null, holes_count: holes, par_total: null, is_published: false,
+      cr_white: null, cr_yellow: null, cr_blue: null, cr_red: null, slope_white: null, slope_yellow: null, slope_blue: null, slope_red: null,
+    } as CourseInput;
+    const { data, error } = await this.db.from('courses').insert(input).select().single();
+    if (error) {
+      console.error('[Golfty] createQuick', error);
+      throw new Error(/row-level|policy|permission/i.test(error.message) ? 'Tu cuenta no puede crear campos. Elige uno existente o pide al administrador que lo cree.' : error.message);
+    }
+    return data as Course;
+  }
+
   /** Todos los campos, incluidos borradores (admin). */
   async listAll(): Promise<Course[]> {
     return unwrap(await this.db.from('courses').select('*').order('name'));

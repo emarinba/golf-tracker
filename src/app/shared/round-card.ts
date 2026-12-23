@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { TEE_LABEL } from '../core/models/course';
 import { Round } from '../core/models/round';
 import { ShareService } from '../core/services/share.service';
@@ -21,8 +22,9 @@ import { MarqueeText } from './marquee-text';
           @if (stats(); as st) {
             <span class="chips">
               <span><b>{{ st.gross }}</b> golpes</span>
-              <span><b>{{ st.stableford }}</b> hcp</span>
-              <span><b>{{ st.scratch }}</b> scr</span>
+              @if (!st.imported || st.imported.points !== null) { <span><b>{{ st.stableford }}</b> hcp</span> }
+              @if (!st.imported) { <span><b>{{ st.scratch }}</b> scr</span> }
+              @if (st.imported?.diff != null) { <span>dif <b>{{ st.imported!.diff }}</b></span> }
             </span>
           }
         </div>
@@ -34,7 +36,11 @@ import { MarqueeText } from './marquee-text';
             </button>
             @if (menuOpen()) {
               <span class="kmenu" role="menu">
-                <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
+                @if (stats()?.imported) {
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); importHoles()">Importar hoyos</button>
+                } @else {
+                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
+                }
                 @if (shareUrl(); as url) {
                   @if (canNativeShare) { <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); send(url)">Compartir…</button> }
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); copyLink(url)">Copiar enlace</button>
@@ -55,7 +61,12 @@ import { MarqueeText } from './marquee-text';
       @if (open()) {
         <div class="rbody">
           @if (stats(); as st) {
-            <app-card-table [cols]="st.cols" />
+            @if (st.imported) {
+              <p class="sub">Resumen importado: sin golpes por hoyo todavía.</p>
+              <button type="button" class="btn small" (click)="importHoles()">Importar hoyos (Actividad deportiva)</button>
+            } @else {
+              <app-card-table [cols]="st.cols" />
+            }
           } @else {
             <p class="sub">Cargando tarjeta…</p>
           }
@@ -107,6 +118,11 @@ export class RoundCard {
 
   transfer(): Promise<void> {
     return this.shareSvc.transfer(this.round().id, this.info());
+  }
+
+  private readonly router = inject(Router);
+  importHoles(): void {
+    void this.router.navigate(['/import'], { queryParams: { r: this.round().id } });
   }
 
   readonly canNativeShare = this.shareSvc.canNativeShare;

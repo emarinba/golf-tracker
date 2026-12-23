@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { PostgrestError } from '@supabase/supabase-js';
-import { NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch, SharedRound, TransferPreview } from '../models/round';
+import { ImportedRoundInput, NewRoundInput, Round, RoundDetail, RoundPlayer, Score, ScorePatch, SharedRound, TransferPreview } from '../models/round';
 import { SupabaseService } from './supabase.service';
 
 function unwrap<T>(res: { data: T | null; error: PostgrestError | null }): T {
@@ -76,6 +76,65 @@ export class RoundsService {
       await this.deleteRound(round.id).catch(() => undefined); // no dejar rondas huérfanas
       throw e;
     }
+  }
+
+  /** Crea una partida TERMINADA importada (con resumen y, si se da, scores). Nunca deja la ronda a medias. */
+  async createImported(i: ImportedRoundInput): Promise<Round> {
+    let round: Round | null = null;
+    let last = 'No se pudo crear la partida.';
+    for (const status of ['completed', 'finished']) {
+      const res = await this.db
+        .from('rounds')
+        .insert({
+          created_by: i.userId,
+          course_id: i.courseId,
+          holes_played: i.holesPlayed,
+          status,
+          created_at: i.playedAt,
+          import_gross: i.gross,
+          import_points: i.points,
+          import_diff: i.diff,
+          import_source: i.source,
+          ...(i.name ? { name: i.name } : {}),
+        })
+        .select()
+        .single();
+      if (!res.error) {
+        round = res.data as Round;
+        break;
+      }
+      console.error('[Golfty] createImported', status, res.error);
+      last = res.error.message;
+      if (/import_|name/i.test(res.error.message) && /column|schema cache/i.test(res.error.message)) {
+        throw new Error('Falta ejecutar la migración supabase/migrations/rounds_import_summary.sql (o rounds_name.sql).');
+      }
+      if (res.error.code !== '23514' && res.error.code !== '22P02') throw new Error(res.error.message);
+    }
+    if (!round) throw new Error(last);
+    try {
+      const player: RoundPlayer = unwrap(
+        await this.db
+          .from('round_players')
+          .insert({ round_id: round.id, tee_color: i.tee, exact_handicap: i.exactHandicap, playing_handicap: i.playingHandicap })
+          .select()
+          .single(),
+      );
+      if (i.scores?.length) await this.addScores(player.id, i.scores);
+      return round;
+    } catch (e) {
+      await this.deleteRound(round.id).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /** Inserta los scores de una partida (hoyo a hoyo) para un jugador y verifica que se guardaron. */
+  async addScores(playerId: string, rows: { hole_id: string; hole_number: number; strokes: number; extra: number }[]): Promise<void> {
+    const { data, error } = await this.db
+      .from('scores')
+      .insert(rows.map((r) => ({ round_player_id: playerId, hole_id: r.hole_id, hole_number: r.hole_number, strokes: r.strokes, putts: null, picked_up: false, extra_strokes: r.extra })))
+      .select('id');
+    if (error) throw new Error(error.message);
+    if (!data || data.length !== rows.length) throw new Error('No se guardaron todos los hoyos (revisa las políticas RLS de «scores»).');
   }
 
   /** Scores de varios jugadores a la vez (para los resúmenes del listado). */

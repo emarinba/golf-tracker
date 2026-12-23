@@ -61,7 +61,7 @@ export class Evolution implements OnInit {
   readonly all = computed<Pt[]>(() => {
     const st = this.stats();
     return this.rounds()
-      .filter((r) => r.status === 'completed' && st[r.id] && st[r.id].done > 0)
+      .filter((r) => r.status === 'completed' && st[r.id] && st[r.id].done > 0 && (!st[r.id].imported || st[r.id].imported!.points !== null))
       .map((r) => ({
         id: r.id,
         at: new Date(r.created_at).getTime(),

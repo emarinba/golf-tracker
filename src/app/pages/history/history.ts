@@ -307,6 +307,11 @@ export class History implements OnInit {
   }
 
   open(r: Round): void {
+    // Importada solo con resumen (sin scores): no hay tarjeta que abrir, se ofrece importar los hoyos.
+    if (this.stats()[r.id]?.imported) {
+      void this.router.navigate(['/import'], { queryParams: { r: r.id } });
+      return;
+    }
     void this.router.navigate(['/round'], { queryParams: { r: r.id } });
   }
 

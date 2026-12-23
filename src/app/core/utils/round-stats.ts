@@ -27,6 +27,8 @@ export interface RoundStats {
   stableford: number;
   scratch: number;
   cols: CardCol[];
+  /** Partida importada solo con resumen (sin scores): puntos y diferencial de referencia (pueden faltar). */
+  imported?: { points: number | null; diff: number | null };
 }
 
 /** Título de una ficha: «Nombre — Campo» o solo el campo si la partida no tiene nombre. */

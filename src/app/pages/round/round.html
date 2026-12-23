@@ -27,7 +27,10 @@
           <h1>Mis partidas</h1>
           <p class="page-sub">{{ inProgress().length }} en curso · {{ finished().length }} finalizadas</p>
         </div>
-        <button type="button" class="btn small" (click)="openSetup()">+ Nueva</button>
+        <span class="head-actions">
+          <a routerLink="/import" class="btn small ghost">Importar</a>
+          <button type="button" class="btn small" (click)="openSetup()">+ Nueva</button>
+        </span>
       </div>
 
       @if (resuming()) {

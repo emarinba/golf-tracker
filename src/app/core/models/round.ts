@@ -21,6 +21,11 @@ export interface Round {
   /** Nombre opcional de la partida (torneo, prácticas…). Columna `name` de `rounds`. */
   name?: string | null;
   /** Enlace público de solo lectura (columnas opcionales: migración rounds_share_link.sql). */
+  /** Resumen importado (migración rounds_import_summary.sql): golpes/puntos/diferencial de referencia. */
+  import_gross?: number | null;
+  import_points?: number | null;
+  import_diff?: number | null;
+  import_source?: string | null;
   share_code?: string | null;
   share_enabled?: boolean;
   /** Relaciones embebidas (según el select). */
@@ -77,6 +82,25 @@ export interface SharedRound {
     extra_strokes: number;
     picked_up: boolean;
   }[];
+}
+
+/** Partida terminada importada (resumen federativo y, opcionalmente, hoyo a hoyo). */
+export interface ImportedRoundInput {
+  userId: string;
+  courseId: string;
+  holesPlayed: 9 | 18;
+  /** ISO de la fecha jugada. */
+  playedAt: string;
+  name: string | null;
+  gross: number;
+  points: number | null;
+  diff: number | null;
+  tee: TeeColor;
+  exactHandicap: number;
+  playingHandicap: number;
+  source: 'summary' | 'activity';
+  /** Detalle hoyo a hoyo, si existe. */
+  scores?: { hole_id: string; hole_number: number; strokes: number; extra: number }[];
 }
 
 /** Vista previa de un código de transferencia (RPC `preview_round_transfer`). */

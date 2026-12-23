@@ -27,11 +27,23 @@ export class RoundStatsService {
         const mine = scores.filter((x) => x.round_player_id === player.id);
         const pars = loadPars(round.id);
         const byHole = new Map(mine.map((x) => [x.hole_number, x]));
+        const summaryOnly = round.import_gross != null;
         const rows: HoleRow[] = (this.holesCache.get(round.course_id) ?? []).flatMap((hole) => {
           const score = byHole.get(hole.hole_number);
           return score ? [{ hole: { ...hole, par: pars[hole.hole_number] ?? hole.par }, score }] : [];
         });
-        part[round.id] = statsOf(rows, round.holes_played, loadSex(round.id));
+        part[round.id] =
+          rows.length === 0 && summaryOnly
+            ? {
+                done: round.holes_played,
+                total: round.holes_played,
+                gross: round.import_gross as number,
+                stableford: round.import_points ?? 0,
+                scratch: 0,
+                cols: [],
+                imported: { points: round.import_points ?? null, diff: round.import_diff ?? null },
+              }
+            : statsOf(rows, round.holes_played, loadSex(round.id));
       }
       onChunk(part);
     }

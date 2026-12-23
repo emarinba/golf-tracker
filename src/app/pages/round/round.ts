@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, effect, HostListener, OnDestroy, OnInit, computed, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
 import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round';
 import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
@@ -49,6 +49,7 @@ export class Round implements OnInit, OnDestroy {
   private readonly ui = inject(UiService);
   private readonly statsSvc = inject(RoundStatsService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly shareSvc = inject(ShareService);
   /** true mientras se abre una partida (muestra un esqueleto con la forma de la pantalla de partida). */
   readonly resuming = signal(false);
@@ -526,6 +527,10 @@ export class Round implements OnInit, OnDestroy {
   }
 
   async resume(r: RoundModel, hole?: number): Promise<void> {
+    if (this.stats()[r.id]?.imported) {
+      void this.router.navigate(['/import'], { queryParams: { r: r.id } });
+      return;
+    }
     this.error.set(null);
     this.loading.set(true);
     this.resuming.set(true);
