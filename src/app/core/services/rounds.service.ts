@@ -137,6 +137,31 @@ export class RoundsService {
     if (!data || data.length !== rows.length) throw new Error('No se guardaron todos los hoyos (revisa las políticas RLS de «scores»).');
   }
 
+  /**
+   * Sobrescribe los golpes hoyo a hoyo de un jugador. Si la inserción falla, restaura los scores anteriores
+   * para no perder datos. `extraOf` da los golpes de ventaja de los hoyos que no tenían fila.
+   */
+  async replaceScores(playerId: string, rows: { hole_id: string; hole_number: number; strokes: number; extra: number }[]): Promise<void> {
+    const old: Score[] = unwrap(await this.db.from('scores').select('*').eq('round_player_id', playerId));
+    const keepExtra = new Map(old.map((s) => [s.hole_number, s.extra_strokes]));
+    const merged = rows.map((r) => ({ ...r, extra: keepExtra.get(r.hole_number) ?? r.extra }));
+    if (old.length) {
+      const del = await this.db.from('scores').delete().eq('round_player_id', playerId).select('id');
+      if (del.error) throw new Error(del.error.message);
+      if ((del.data?.length ?? 0) !== old.length) throw new Error('No se pudieron sustituir los golpes anteriores (revisa las políticas RLS de «scores»).');
+    }
+    try {
+      await this.addScores(playerId, merged);
+    } catch (e) {
+      if (old.length) {
+        await this.db
+          .from('scores')
+          .insert(old.map((s) => ({ round_player_id: playerId, hole_id: s.hole_id, hole_number: s.hole_number, strokes: s.strokes, putts: s.putts, picked_up: s.picked_up, extra_strokes: s.extra_strokes })));
+      }
+      throw e;
+    }
+  }
+
   /** Scores de varios jugadores a la vez (para los resúmenes del listado). */
   async listScores(playerIds: string[]): Promise<Score[]> {
     if (!playerIds.length) return [];

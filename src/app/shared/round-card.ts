@@ -36,11 +36,10 @@ import { MarqueeText } from './marquee-text';
             </button>
             @if (menuOpen()) {
               <span class="kmenu" role="menu">
-                @if (stats()?.imported) {
-                  <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); importHoles()">Importar hoyos</button>
-                } @else {
+                @if (!stats()?.imported) {
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
                 }
+                <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); importHoles()">Importar hoyos (JSON)</button>
                 @if (shareUrl(); as url) {
                   @if (canNativeShare) { <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); send(url)">Compartir…</button> }
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); copyLink(url)">Copiar enlace</button>
@@ -63,7 +62,7 @@ import { MarqueeText } from './marquee-text';
           @if (stats(); as st) {
             @if (st.imported) {
               <p class="sub">Resumen importado: sin golpes por hoyo todavía.</p>
-              <button type="button" class="btn small" (click)="importHoles()">Importar hoyos (Actividad deportiva)</button>
+              <button type="button" class="btn small" (click)="importHoles()">Importar hoyos (JSON)</button>
             } @else {
               <app-card-table [cols]="st.cols" />
             }

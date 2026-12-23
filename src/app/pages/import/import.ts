@@ -1,14 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Course, Hole, TEES, TEE_LABEL, TeeColor } from '../../core/models/course';
+import { Course, Hole } from '../../core/models/course';
 import { Round, RoundPlayer } from '../../core/models/round';
 import { AuthService } from '../../core/services/auth.service';
 import { CoursesService } from '../../core/services/courses.service';
 import { RoundsService } from '../../core/services/rounds.service';
+import { ShareService } from '../../core/services/share.service';
 import { ToastService } from '../../core/services/toast.service';
-import { bestColumn, columnCount, modeOf, parseActivity, strokesAt, sumOf } from '../../core/utils/activity-import';
 import { holeIndexFor, strokeAllocation } from '../../core/utils/golf';
+import { AI_PROMPT, ImportRound, ImportScore, JSON_EXAMPLE, parseImportJson, parseScoresJson } from '../../core/utils/round-json';
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const dayOf = (iso: string) => {
@@ -16,14 +17,13 @@ const dayOf = (iso: string) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
-/** Mediodía local del día elegido (evita saltos de día por zona horaria). */
+/** Mediodía local del día indicado (evita saltos de día por zona horaria). */
 const isoOf = (day: string) => new Date(`${day}T12:00:00`).toISOString();
-const validDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(new Date(`${d}T12:00:00`).getTime());
 
 /**
- * Importación en dos pasos:
- *  · /import           → «Resumen general» (sin hoyos) o «Actividad deportiva» (con hoyos), con campo resuelto antes de guardar.
- *  · /import?r=<id>    → importar los hoyos dentro de una partida ya existente (p. ej. importada solo con resumen).
+ * Importación solo con JSON:
+ *  · /import         → { "rounds": [ ... ] } (una o varias partidas).
+ *  · /import?r=<id>  → cargar o sobrescribir los golpes hoyo a hoyo de una partida existente.
  */
 @Component({
   selector: 'app-import',
@@ -37,215 +37,192 @@ export class ImportPage implements OnInit {
   private readonly coursesSvc = inject(CoursesService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly shareSvc = inject(ShareService);
 
   readonly targetId = inject(ActivatedRoute).snapshot.queryParamMap.get('r');
-  readonly tees = TEES;
-  readonly teeLabel = TEE_LABEL;
+  readonly example = JSON_EXAMPLE;
 
   readonly loading = signal(true);
   readonly saving = signal(false);
-  readonly error = signal<string | null>(null);
-  readonly tab = signal<'summary' | 'activity'>('summary');
-
-  // Datos de apoyo
+  readonly loadError = signal<string | null>(null);
+  readonly text = signal('');
   readonly courses = signal<Course[]>([]);
   private readonly mine = signal<Round[]>([]);
-  readonly courseHoles = signal<Hole[]>([]);
-  readonly holesLoading = signal(false);
+  readonly target = signal<{ round: Round; player: RoundPlayer; hasScores: boolean; holes: Hole[] } | null>(null);
+  /** Índices de partidas ya importadas en este lote (un reintento no las duplica). */
+  readonly done = signal<ReadonlySet<number>>(new Set());
+  readonly failures = signal<string[]>([]);
 
-  // Formulario
-  readonly text = signal('');
-  readonly date = signal('');
-  readonly courseId = signal('');
-  readonly name = signal('');
-  readonly tee = signal<TeeColor>('white');
-  readonly playing = signal<number | null>(null);
-  readonly holesMode = signal<9 | 18>(18);
-  readonly gross = signal<number | null>(null);
-  readonly points = signal<number | null>(null);
-  readonly diff = signal<number | null>(null);
-  readonly col = signal<number | null>(null);
-  readonly force = signal(false);
-
-  // Campo rápido
-  readonly quickOpen = signal(false);
-  readonly qName = signal('');
-  readonly qHoles = signal<9 | 18>(18);
-  readonly qBusy = signal(false);
-
-  // Modo «hoyos de una partida existente»
-  readonly target = signal<{ round: Round; player: RoundPlayer; hasScores: boolean } | null>(null);
-
-  readonly parsed = computed(() => parseActivity(this.text()));
-  readonly colIdx = computed(() => this.col() ?? bestColumn(this.parsed().rows, this.parsed().bruto ?? this.target()?.round.import_gross ?? null));
-  readonly colCount = computed(() => columnCount(this.parsed().rows));
-  readonly colOptions = computed(() => Array.from({ length: this.colCount() }, (_, i) => i));
-  readonly strokes = computed(() => strokesAt(this.parsed().rows, this.colIdx()));
-  readonly entries = computed(() => [...this.strokes()].map(([hole, s]) => ({ hole, s })));
-  readonly sum = computed(() => sumOf(this.strokes()));
-  readonly mode = computed(() => (this.targetId ? (this.target()?.round.holes_played ?? 18) : modeOf(this.strokes())));
-  /** Resultado Bruto de referencia: el del texto o el guardado en la partida. */
-  readonly bruto = computed(() => this.parsed().bruto ?? this.target()?.round.import_gross ?? null);
-  readonly balanced = computed(() => this.bruto() !== null && this.sum() === this.bruto());
-
-  readonly course = computed(() => this.courses().find((c) => c.id === this.courseId()) ?? null);
-  readonly dup = computed(() => !this.targetId && !!this.courseId() && validDay(this.date()) && this.mine().some((r) => r.course_id === this.courseId() && dayOf(r.created_at) === this.date()));
-  readonly missing = computed(() => {
-    const have = new Set(this.courseHoles().map((h) => h.hole_number));
-    return this.entries().filter((e) => !have.has(e.hole)).map((e) => e.hole);
+  readonly batch = computed(() => (this.targetId || !this.text().trim() ? null : parseImportJson(this.text())));
+  readonly holesJson = computed(() => (!this.targetId || !this.text().trim() ? null : parseScoresJson(this.text())));
+  readonly errors = computed(() => {
+    const p = this.batch() ?? this.holesJson();
+    return p && !p.ok ? p.errors : [];
   });
 
-  /** Problemas que impiden guardar (vacío = se puede). */
-  readonly problems = computed<string[]>(() => {
-    const out: string[] = [];
-    const holesTab = this.targetId !== null || this.tab() === 'activity';
-    if (!this.targetId) {
-      if (!validDay(this.date())) out.push('Indica la fecha.');
-      if (!this.courseId()) out.push('Elige o crea el campo.');
-    }
-    if (!holesTab) {
-      const g = this.gross();
-      if (g === null || g < 18 || g > 200) out.push('Indica los golpes (Resultado Bruto).');
-      const c = this.course();
-      if (c && c.holes_count === 9 && this.holesMode() === 18) out.push('Ese campo tiene 9 hoyos: elige modalidad 9 hoyos.');
-      return out;
-    }
-    if (this.entries().length === 0) out.push('Pega el texto de Actividad deportiva con los golpes por hoyo.');
-    else {
-      if (this.entries().length !== this.mode()) out.push(`Se leyeron ${this.entries().length} hoyos con golpes y la modalidad es de ${this.mode()}.`);
-      if (this.courseId() && !this.holesLoading()) {
-        if (this.courseHoles().length === 0) out.push('Ese campo no tiene hoyos cargados: no se pueden guardar golpes por hoyo (usa «Resumen general»).');
-        else if (this.missing().length) out.push(`El campo no tiene los hoyos ${this.missing().join(', ')}.`);
-      }
-      if (this.bruto() !== null && !this.balanced() && !this.force()) out.push(`La suma (${this.sum()}) no cuadra con el Resultado Bruto (${this.bruto()}): cambia la columna o confirma abajo.`);
-    }
-    if (this.targetId && this.target()?.hasScores) out.push('Esta partida ya tiene golpes por hoyo.');
-    return out;
+  /** Campo existente que coincide con el nombre (exacto; o parcial si no está marcado como pendiente). */
+  private match(r: ImportRound): Course | null {
+    const f = fold(r.course_name);
+    const list = this.courses();
+    const exact = list.find((c) => fold(c.name) === f);
+    if (exact || r.pending_course || f.length < 4) return exact ?? null;
+    return list.find((c) => fold(c.name).includes(f) || f.includes(fold(c.name))) ?? null;
+  }
+
+  readonly preview = computed(() => {
+    const b = this.batch();
+    if (!b || !b.ok) return [];
+    return b.data.map((r, i) => {
+      const c = this.match(r);
+      const sum = r.scores.reduce((a, s) => a + s.strokes, 0);
+      return {
+        i,
+        r,
+        course: c ? c.name : `${r.course_name} (campo ficticio)`,
+        isNew: !c,
+        dup: !!c && this.mine().some((x) => x.course_id === c.id && dayOf(x.created_at) === r.date),
+        mismatch: r.scores.length > 0 && sum !== r.gross_total ? sum : null,
+        done: this.done().has(i),
+      };
+    });
+  });
+
+  // ---- Modo «hoyos de una partida existente» ----
+  readonly holesView = computed(() => {
+    const h = this.holesJson();
+    const t = this.target();
+    if (!h || !h.ok || !t) return null;
+    const sum = h.data.reduce((a, s) => a + s.strokes, 0);
+    const have = new Set(t.holes.map((x) => x.hole_number));
+    return {
+      scores: h.data,
+      sum,
+      missing: h.data.filter((s) => !have.has(s.hole)).map((s) => s.hole),
+      countOff: h.data.length !== t.round.holes_played,
+      grossOff: t.round.import_gross != null && t.round.import_gross !== sum ? t.round.import_gross : null,
+    };
   });
 
   async ngOnInit(): Promise<void> {
-    this.date.set(dayOf(new Date().toISOString()));
     try {
       const uid = this.auth.user()?.id;
-      const [courses, mine] = await Promise.all([this.coursesSvc.listPublished(), uid ? this.roundsSvc.listRecent(uid, 1000) : Promise.resolve([])]);
+      // Se prefiere la lista completa (incluye campos no publicados creados antes); si no hay permiso, solo los publicados.
+      const courses = await this.coursesSvc.listAll().catch(() => this.coursesSvc.listPublished());
       this.courses.set(courses);
-      this.mine.set(mine);
+      this.mine.set(uid ? await this.roundsSvc.listRecent(uid, 1000) : []);
       if (this.targetId) {
         const d = await this.roundsSvc.getRound(this.targetId);
-        this.target.set({ round: d.round, player: d.player, hasScores: d.scores.length > 0 });
-        this.courseId.set(d.round.course_id);
-        this.playing.set(d.player.playing_handicap);
-        this.courseHoles.set(await this.coursesSvc.getHoles(d.round.course_id));
+        this.target.set({ round: d.round, player: d.player, hasScores: d.scores.length > 0, holes: await this.coursesSvc.getHoles(d.round.course_id) });
       }
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'No se pudieron cargar los datos.');
+      this.loadError.set(e instanceof Error ? e.message : 'No se pudieron cargar los datos.');
     } finally {
       this.loading.set(false);
     }
   }
 
-  setTab(t: 'summary' | 'activity'): void {
-    this.tab.set(t);
-    this.error.set(null);
-  }
-
-  /** Al pegar texto: rellena solo los campos que aún están vacíos. */
-  onText(v: string): void {
+  setText(v: string): void {
     this.text.set(v);
-    this.col.set(null);
-    this.force.set(false);
-    const p = parseActivity(v);
-    if (!this.targetId) {
-      if (p.date) this.date.set(p.date);
-      if (p.course && !this.courseId()) {
-        const f = fold(p.course);
-        const hit = this.courses().find((c) => fold(c.name) === f) ?? this.courses().find((c) => fold(c.name).includes(f) || f.includes(fold(c.name)));
-        if (hit) void this.onCourse(hit.id);
-        else this.qName.set(p.course);
-      }
-    }
-    if (p.bruto !== null && this.gross() === null) this.gross.set(p.bruto);
-    if (p.diff !== null && this.diff() === null) this.diff.set(p.diff);
-    if (p.points !== null && this.points() === null) this.points.set(p.points);
+    this.failures.set([]);
   }
 
-  async onCourse(id: string): Promise<void> {
-    this.courseId.set(id);
-    this.courseHoles.set([]);
-    if (!id) return;
-    const c = this.courses().find((x) => x.id === id);
-    if (c?.holes_count === 9) this.holesMode.set(9);
-    this.holesLoading.set(true);
-    try {
-      this.courseHoles.set(await this.coursesSvc.getHoles(id));
-    } catch {
-      this.courseHoles.set([]);
-    } finally {
-      this.holesLoading.set(false);
-    }
+  async copyPrompt(): Promise<void> {
+    if (await this.shareSvc.copy(AI_PROMPT)) this.toast.show('Prompt para IA copiado');
+    else this.toast.show('No se pudo copiar el prompt', 'error');
   }
 
-  async createQuick(): Promise<void> {
-    const n = this.qName().trim();
-    if (n.length < 3 || this.qBusy()) return;
-    this.qBusy.set(true);
-    this.error.set(null);
-    try {
-      const c = await this.coursesSvc.createQuick(n, this.qHoles());
-      this.courses.update((l) => [...l, c].sort((a, b) => a.name.localeCompare(b.name, 'es')));
-      this.quickOpen.set(false);
-      await this.onCourse(c.id);
-      this.toast.show('Campo creado (sin publicar)');
-    } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'No se pudo crear el campo.');
-    } finally {
-      this.qBusy.set(false);
-    }
+  async copyTemplate(): Promise<void> {
+    if (await this.shareSvc.copy(JSON_EXAMPLE)) this.toast.show('Plantilla JSON copiada');
+    else this.toast.show('No se pudo copiar la plantilla', 'error');
   }
 
-  num(v: unknown): number | null {
-    if (v === '' || v === null || v === undefined) return null;
-    const n = Number(String(v).replace(',', '.'));
-    return Number.isFinite(n) ? n : null;
-  }
-
-  private scoreRows(played: Hole[], ph: number) {
+  private rowsFor(holes: Hole[], scores: ImportScore[], ph: number) {
+    const played = holes.filter((h) => scores.some((s) => s.hole === h.hole_number));
     const extra = strokeAllocation(played.map((h) => ({ hole_number: h.hole_number, handicap_index: holeIndexFor(h, 'men') })), ph);
-    const st = this.strokes();
-    return played.map((h) => ({ hole_id: h.id, hole_number: h.hole_number, strokes: st.get(h.hole_number) as number, extra: extra.get(h.hole_number) ?? 0 }));
+    return played.map((h) => ({ hole_id: h.id, hole_number: h.hole_number, strokes: scores.find((s) => s.hole === h.hole_number)!.strokes, extra: extra.get(h.hole_number) ?? 0 }));
   }
 
   async save(): Promise<void> {
-    if (this.saving() || this.problems().length) return;
-    const uid = this.auth.user()?.id;
-    if (!uid) return;
+    if (this.saving()) return;
+    if (!this.text().trim()) return void this.toast.show('Pega un JSON para importar.', 'error');
+    if (this.errors().length) return void this.toast.show(this.errors()[0], 'error');
     this.saving.set(true);
-    this.error.set(null);
     try {
-      if (this.targetId) {
-        const t = this.target();
-        if (!t) return;
-        const played = this.courseHoles().filter((h) => this.strokes().has(h.hole_number));
-        await this.roundsSvc.addScores(t.player.id, this.scoreRows(played, t.player.playing_handicap ?? 0));
-        this.toast.show('Hoyos importados');
-        await this.router.navigate(['/round'], { queryParams: { r: t.round.id } });
-        return;
-      }
-      const exact = this.auth.handicapIndex() ?? 0;
-      const ph = this.playing() ?? 0;
-      const base = { userId: uid, courseId: this.courseId(), playedAt: isoOf(this.date()), name: this.name().trim() || null, tee: this.tee(), exactHandicap: exact, playingHandicap: ph };
-      if (this.tab() === 'activity') {
-        const played = this.courseHoles().filter((h) => this.strokes().has(h.hole_number));
-        await this.roundsSvc.createImported({ ...base, holesPlayed: this.mode(), gross: this.sum(), points: null, diff: this.parsed().diff ?? this.diff(), source: 'activity', scores: this.scoreRows(played, ph) });
-      } else {
-        await this.roundsSvc.createImported({ ...base, holesPlayed: this.holesMode(), gross: this.gross() as number, points: this.points(), diff: this.diff(), source: 'summary' });
-      }
-      this.toast.show('Partida importada');
-      await this.router.navigateByUrl('/history');
-    } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'No se pudo importar la partida.');
+      if (this.targetId) await this.saveHoles();
+      else await this.saveBatch();
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  private async saveHoles(): Promise<void> {
+    const t = this.target();
+    const v = this.holesView();
+    if (!t || !v) return;
+    if (v.missing.length) return void this.toast.show(`El campo no tiene los hoyos ${v.missing.join(', ')}.`, 'error');
+    try {
+      await this.roundsSvc.replaceScores(t.player.id, this.rowsFor(t.holes, v.scores, t.player.playing_handicap ?? 0));
+      this.toast.show(t.hasScores ? 'Hoyos actualizados' : 'Hoyos importados');
+      await this.router.navigate(['/round'], { queryParams: { r: t.round.id } });
+    } catch (e) {
+      this.toast.show(e instanceof Error ? e.message : 'No se pudieron guardar los hoyos.', 'error');
+    }
+  }
+
+  private async saveBatch(): Promise<void> {
+    const b = this.batch();
+    const uid = this.auth.user()?.id;
+    if (!b || !b.ok || !uid) return;
+    const created = new Map<string, Course>();
+    const holesCache = new Map<string, Hole[]>();
+    const fails: string[] = [];
+    let ok = 0;
+    for (const [i, r] of b.data.entries()) {
+      if (this.done().has(i)) continue;
+      try {
+        let c = this.match(r) ?? created.get(fold(r.course_name)) ?? null;
+        if (!c) {
+          // Campo ficticio no publicado: la partida nunca queda huérfana ni falla por falta de campo.
+          c = await this.coursesSvc.createQuick(r.course_name, r.holes_played);
+          created.set(fold(r.course_name), c);
+          this.courses.update((l) => [...l, c as Course]);
+        }
+        if (c.holes_count === 9 && r.holes_played === 18) throw new Error(`«${c.name}» tiene 9 hoyos y la partida es de 18.`);
+        let holes = holesCache.get(c.id);
+        if (!holes) {
+          holes = await this.coursesSvc.getHoles(c.id);
+          holesCache.set(c.id, holes);
+        }
+        const have = new Set(holes.map((h) => h.hole_number));
+        const withDetail = r.scores.length > 0 && holes.length > 0 && r.scores.every((s) => have.has(s.hole));
+        await this.roundsSvc.createImported({
+          userId: uid,
+          courseId: c.id,
+          holesPlayed: r.holes_played,
+          playedAt: isoOf(r.date),
+          name: r.name,
+          gross: r.gross_total,
+          points: r.stableford_points,
+          diff: r.differential,
+          tee: r.tee ?? 'white',
+          exactHandicap: r.exact_handicap ?? this.auth.handicapIndex() ?? 0,
+          playingHandicap: r.playing_handicap ?? 0,
+          source: withDetail ? 'activity' : 'summary',
+          scores: withDetail ? this.rowsFor(holes, r.scores, r.playing_handicap ?? 0) : undefined,
+        });
+        this.done.update((s) => new Set(s).add(i));
+        ok++;
+      } catch (e) {
+        console.error('[Golfty] import', i, e);
+        fails.push(`Partida ${i + 1}: ${e instanceof Error ? e.message : 'error desconocido'}`);
+      }
+    }
+    this.failures.set(fails);
+    if (!fails.length) {
+      this.toast.show(ok === 1 ? 'Partida importada' : `${ok} partidas importadas`);
+      await this.router.navigateByUrl('/history');
+    } else {
+      this.toast.show(`${ok} importadas, ${fails.length} con error`, 'error');
     }
   }
 }

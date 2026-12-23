@@ -1,119 +1,85 @@
 <header class="page-head">
   <div>
-    <h1>{{ targetId ? 'Importar hoyos' : 'Importar partida' }}</h1>
-    <p class="page-sub">{{ targetId ? 'Añade los golpes por hoyo a una partida existente' : 'Partidas terminadas de la federación' }}</p>
+    <h1>{{ targetId ? 'Importar hoyos' : 'Importar partidas' }}</h1>
+    <p class="page-sub">{{ targetId ? 'Carga o corrige los golpes por hoyo con un JSON' : 'Solo JSON: { "rounds": [ ... ] }' }}</p>
   </div>
 </header>
 
 @if (loading()) {
   <div class="card" aria-busy="true" aria-label="Cargando">
-    <span class="skel" style="height: 2.5rem"></span><span class="skel" style="height: 2.5rem"></span><span class="skel" style="height: 8rem"></span>
+    <span class="skel" style="height: 2.5rem"></span><span class="skel" style="height: 8rem"></span>
   </div>
+} @else if (loadError(); as le) {
+  <p class="err" role="alert">{{ le }}</p>
 } @else {
-  @if (!targetId) {
-    <div class="seg" role="group" aria-label="Tipo de importación">
-      <button type="button" [class.on]="tab() === 'summary'" [attr.aria-pressed]="tab() === 'summary'" (click)="setTab('summary')">Resumen general</button>
-      <button type="button" [class.on]="tab() === 'activity'" [attr.aria-pressed]="tab() === 'activity'" (click)="setTab('activity')">Actividad deportiva</button>
-    </div>
-  }
-
   <section class="card">
-    <!-- Texto pegado (siempre disponible: en «Resumen» solo prerrellena) -->
-    @if (targetId || tab() === 'activity') {
-      <label>
-        Texto de «Actividad deportiva»
-        <textarea rows="7" placeholder="Pega aquí la tabla de la federación (hoyo, par, golpes…)" [ngModel]="text()" (ngModelChange)="onText($event)"></textarea>
-      </label>
-    } @else {
-      <label>
-        Texto del resumen (opcional, rellena fecha, campo y golpes)
-        <textarea rows="3" placeholder="Pega aquí el resumen de la federación" [ngModel]="text()" (ngModelChange)="onText($event)"></textarea>
-      </label>
-      <p class="hint">Los PDF no se leen directamente: copia el texto del PDF y pégalo, o rellena los datos a mano.</p>
+    @if (targetId && target(); as t) {
+      <p class="hint">
+        {{ t.round.courses?.name ?? 'Partida' }} · {{ t.round.holes_played }} hoyos.
+        Pega un array <code>scores</code> o una partida con <code>scores</code>.
+        @if (t.hasScores) { <b>Esta partida ya tiene golpes: se sobrescribirán.</b> }
+      </p>
     }
 
-    @if (!targetId) {
-      <div class="row2">
-        <label>Fecha<input type="date" [ngModel]="date()" (ngModelChange)="date.set($event)" /></label>
-        <label>Nombre (opcional)<input type="text" maxlength="60" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
-      </div>
+    <label>
+      JSON
+      <textarea rows="9" spellcheck="false" [placeholder]="targetId ? '[ { &quot;hole&quot;: 1, &quot;strokes&quot;: 5 }, … ]' : example" [ngModel]="text()" (ngModelChange)="setText($event)"></textarea>
+    </label>
+    <div class="tools">
+      <button type="button" class="btn small ghost" (click)="copyPrompt()">Copiar prompt para IA</button>
+      <button type="button" class="btn small ghost" (click)="copyTemplate()">Copiar plantilla JSON</button>
+    </div>
 
-      <label>
-        Campo
-        <select [ngModel]="courseId()" (ngModelChange)="onCourse($event)">
-          <option value="">— Elige un campo —</option>
-          @for (c of courses(); track c.id) { <option [value]="c.id">{{ c.name }} ({{ c.holes_count }} hoyos)</option> }
-        </select>
-      </label>
-      @if (!courseId() && parsed().course) { <p class="hint">No hay coincidencia para «{{ parsed().course }}». Elige uno de la lista o crea el campo.</p> }
-      <button type="button" class="link" (click)="quickOpen.set(!quickOpen())">{{ quickOpen() ? 'Cancelar campo rápido' : '+ Crear campo rápido' }}</button>
-      @if (quickOpen()) {
-        <div class="quick">
-          <label>Nombre del campo<input type="text" maxlength="80" [ngModel]="qName()" (ngModelChange)="qName.set($event)" /></label>
-          <div class="seg small" role="group" aria-label="Hoyos del campo">
-            <button type="button" [class.on]="qHoles() === 18" (click)="qHoles.set(18)">18 hoyos</button>
-            <button type="button" [class.on]="qHoles() === 9" (click)="qHoles.set(9)">9 hoyos</button>
-          </div>
-          <button type="button" class="btn small" (click)="createQuick()" [disabled]="qBusy() || qName().trim().length < 3">{{ qBusy() ? 'Creando…' : 'Crear campo' }}</button>
-          <p class="hint">Se crea sin publicar y sin hoyos cargados: sirve para el resumen general.</p>
-        </div>
-      }
-      @if (dup()) { <p class="warn" role="status">Ya tienes una partida en este campo con esa fecha. Revisa que no estés duplicándola.</p> }
+    @if (errors().length) {
+      <ul class="problems" role="alert">@for (e of errors(); track e) { <li>{{ e }}</li> }</ul>
+    }
 
-      <div class="row2">
-        <label>Tee
-          <select [ngModel]="tee()" (ngModelChange)="tee.set($event)">
-            @for (t of tees; track t) { <option [value]="t">{{ teeLabel[t] }}</option> }
-          </select>
-        </label>
-        <label>Hcp de juego (opcional)<input type="text" inputmode="numeric" [ngModel]="playing()" (ngModelChange)="playing.set(num($event))" /></label>
+    <!-- Tabla previa del lote -->
+    @if (!targetId && preview().length) {
+      <div class="tbl" tabindex="0" aria-label="Vista previa de partidas">
+        <table>
+          <thead><tr><th>Fecha</th><th>Campo</th><th>Hoyos</th><th>Golpes</th><th>Pts</th><th>Dif.</th><th>Avisos</th></tr></thead>
+          <tbody>
+            @for (p of preview(); track p.i) {
+              <tr [class.ok]="p.done">
+                <td>{{ p.r.date }}</td>
+                <td class="nm">{{ p.course }}</td>
+                <td>{{ p.r.holes_played }}</td>
+                <td>{{ p.r.gross_total }}</td>
+                <td>{{ p.r.stableford_points ?? '—' }}</td>
+                <td>{{ p.r.differential ?? '—' }}</td>
+                <td class="warns">
+                  @if (p.done) { <span class="tag good">Importada ✓</span> }
+                  @if (p.isNew) { <span class="tag">Campo nuevo</span> }
+                  @if (p.dup) { <span class="tag warn">Posible duplicado</span> }
+                  @if (p.mismatch !== null) { <span class="tag warn">Suma {{ p.mismatch }} ≠ {{ p.r.gross_total }}</span> }
+                  @if (p.r.scores.length) { <span class="tag">{{ p.r.scores.length }} hoyos</span> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
     }
 
-    @if (!targetId && tab() === 'summary') {
-      <div class="seg small" role="group" aria-label="Modalidad">
-        <button type="button" [class.on]="holesMode() === 18" (click)="holesMode.set(18)">18 hoyos</button>
-        <button type="button" [class.on]="holesMode() === 9" (click)="holesMode.set(9)">9 hoyos</button>
-      </div>
-      <div class="row3">
-        <label>Golpes (bruto)<input type="text" inputmode="numeric" [ngModel]="gross()" (ngModelChange)="gross.set(num($event))" /></label>
-        <label>Puntos Hcp<input type="text" inputmode="numeric" [ngModel]="points()" (ngModelChange)="points.set(num($event))" /></label>
-        <label>Diferencial<input type="text" inputmode="decimal" [ngModel]="diff()" (ngModelChange)="diff.set(num($event))" /></label>
-      </div>
-      <p class="hint">Sin puntos, la partida cuenta en el Histórico pero no en la gráfica de Evolución. Podrás importar los hoyos después.</p>
-    }
-
-    @if ((targetId || tab() === 'activity') && parsed().rows.length) {
-      <!-- Vista previa de cuadre -->
+    <!-- Vista previa de hoyos (partida existente) -->
+    @if (targetId && holesView(); as v) {
       <div class="preview" aria-live="polite">
-        @if (colCount() > 1) {
-          <label>Columna de golpes
-            <select [ngModel]="colIdx()" (ngModelChange)="col.set(+$event)">
-              @for (k of colOptions(); track k) { <option [ngValue]="k">Columna {{ k + 1 }}</option> }
-            </select>
-          </label>
-        }
-        <div class="holes">
-          @for (e of entries(); track e.hole) { <span><small>{{ e.hole }}</small>{{ e.s }}</span> }
-        </div>
-        <p class="sumline" [class.ok]="balanced()" [class.bad]="bruto() !== null && !balanced()">
-          Suma: <b>{{ sum() }}</b> golpes · {{ entries().length }} hoyos · modalidad {{ mode() }} hoyos
-          @if (bruto() !== null) { · Resultado Bruto: <b>{{ bruto() }}</b> {{ balanced() ? '✓ cuadra' : '✗ no cuadra' }} } @else { · sin Resultado Bruto en el texto }
-        </p>
-        @if (bruto() !== null && !balanced()) {
-          <label class="chk"><input type="checkbox" [ngModel]="force()" (ngModelChange)="force.set($event)" /> Guardar igualmente aunque no cuadre</label>
-        }
+        <div class="holes">@for (s of v.scores; track s.hole) { <span><small>{{ s.hole }}</small>{{ s.strokes }}</span> }</div>
+        <p class="sumline">Suma: <b>{{ v.sum }}</b> golpes · {{ v.scores.length }} hoyos</p>
+        @if (v.grossOff !== null) { <p class="warn">No cuadra con el Resultado Bruto guardado ({{ v.grossOff }}). Puedes guardar igualmente.</p> }
+        @if (v.countOff) { <p class="warn">La partida es de {{ target()!.round.holes_played }} hoyos y el JSON trae {{ v.scores.length }}.</p> }
+        @if (v.missing.length) { <p class="err">El campo no tiene los hoyos {{ v.missing.join(', ') }}.</p> }
       </div>
     }
 
-    @if (problems().length) {
-      <ul class="problems">@for (p of problems(); track p) { <li>{{ p }}</li> }</ul>
+    @if (failures().length) {
+      <ul class="problems" role="alert">@for (f of failures(); track f) { <li>{{ f }}</li> }</ul>
     }
-    @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
 
     <div class="actions">
       <a class="btn ghost" [routerLink]="targetId ? '/history' : '/round'">Cancelar</a>
-      <button type="button" class="btn" (click)="save()" [disabled]="saving() || problems().length > 0">{{ saving() ? 'Guardando…' : targetId ? 'Guardar hoyos' : 'Importar partida' }}</button>
+      <button type="button" class="btn" (click)="save()" [disabled]="saving() || !text().trim()">{{ saving() ? 'Guardando…' : targetId ? 'Guardar hoyos' : 'Importar' }}</button>
     </div>
   </section>
 }
