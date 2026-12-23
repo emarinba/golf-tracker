@@ -8,6 +8,12 @@ function unwrap<T>(res: { data: T | null; error: PostgrestError | null }): T {
   return res.data as T;
 }
 
+/** `par_total` es integer NOT NULL: si no es un entero positivo válido, 36 (9 hoyos) o 72 (18). Nunca null/NaN. */
+export function safePar(par: unknown, holes: number | null | undefined): number {
+  const n = typeof par === 'number' ? par : Number(par);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : holes === 9 ? 36 : 72;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CoursesService {
   private readonly db = inject(SupabaseService).client;
@@ -20,7 +26,7 @@ export class CoursesService {
   /** «Campo rápido»: solo nombre y 9/18 hoyos, sin publicar. Puede fallar si el usuario no tiene permiso de INSERT. */
   async createQuick(name: string, holes: 9 | 18, parTotal?: number | null): Promise<Course> {
     // `par_total` es NOT NULL en BD: nunca se envía vacío (suma de pares conocida o 72/36 por defecto).
-    const par = parTotal && Number.isFinite(parTotal) && parTotal > 0 ? Math.round(parTotal) : holes === 18 ? 72 : 36;
+    const par = safePar(parTotal, holes);
     const input = {
       name, city: null, province: null, country: null, holes_count: holes, par_total: par, is_published: false,
       cr_white: null, cr_yellow: null, cr_blue: null, cr_red: null, slope_white: null, slope_yellow: null, slope_blue: null, slope_red: null,
@@ -43,11 +49,13 @@ export class CoursesService {
   }
 
   async createCourse(input: CourseInput): Promise<Course> {
-    return unwrap(await this.db.from('courses').insert(input).select().single());
+    return unwrap(await this.db.from('courses').insert({ ...input, par_total: safePar(input.par_total, input.holes_count) }).select().single());
   }
 
   async updateCourse(id: string, patch: Partial<CourseInput>): Promise<Course> {
-    return unwrap(await this.db.from('courses').update(patch).eq('id', id).select().single());
+    // Si el parche toca `par_total`, se normaliza; si no lo trae, no se envía (no se pisa con null).
+    const body = 'par_total' in patch ? { ...patch, par_total: safePar(patch.par_total, patch.holes_count) } : patch;
+    return unwrap(await this.db.from('courses').update(body).eq('id', id).select().single());
   }
 
   async setPublished(id: string, isPublished: boolean): Promise<void> {
