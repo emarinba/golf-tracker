@@ -184,9 +184,17 @@ export class Round implements OnInit, OnDestroy {
     const r = this.round();
     if (!r || this.shareBusy()) return;
     this.shareBusy.set(true);
-    const res = await this.shareSvc.setShare(r.id, enabled);
+    const res = await this.shareSvc.setShare(r.id, enabled, this.shareSvc.infoOf(r, this.totals()));
     if (res) this.round.update((x) => (x ? { ...x, share_code: res.share_code, share_enabled: res.share_enabled } : x));
     this.shareBusy.set(false);
+  }
+
+  readonly canNativeShare = this.shareSvc.canNativeShare;
+
+  async sendLink(): Promise<void> {
+    const r = this.round();
+    const url = this.shareUrl();
+    if (r && url) await this.shareSvc.sendLink(url, this.shareSvc.infoOf(r, this.totals()));
   }
 
   async copyLink(): Promise<void> {

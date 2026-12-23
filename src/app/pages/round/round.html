@@ -352,7 +352,8 @@
               @if (shareUrl(); as url) {
                 <input class="share-url" type="text" readonly [value]="url" aria-label="Enlace para compartir" (focus)="$any($event.target).select()" />
                 <div class="share-row">
-                  <button type="button" class="btn small" (click)="copyLink()">Copiar enlace</button>
+                  @if (canNativeShare) { <button type="button" class="btn small" (click)="sendLink()">Compartir…</button> }
+                  <button type="button" class="btn small" [class.ghost]="canNativeShare" (click)="copyLink()">Copiar enlace</button>
                   <button type="button" class="btn small ghost" (click)="copyText()">Copiar texto</button>
                   <button type="button" class="btn small ghost" (click)="setShare(false)" [disabled]="shareBusy()">Dejar de compartir</button>
                 </div>

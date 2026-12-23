@@ -36,6 +36,7 @@ import { MarqueeText } from './marquee-text';
               <span class="kmenu" role="menu">
                 <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); openRound.emit()">Abrir partida</button>
                 @if (shareUrl(); as url) {
+                  @if (canNativeShare) { <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); send(url)">Compartir…</button> }
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); copyLink(url)">Copiar enlace</button>
                   <button type="button" role="menuitem" (click)="ui.menuOpen.set(null); setShare(false)">Dejar de compartir</button>
                 } @else {
@@ -99,13 +100,22 @@ export class RoundCard {
   async setShare(enabled: boolean): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    const res = await this.shareSvc.setShare(this.round().id, enabled);
+    const res = await this.shareSvc.setShare(this.round().id, enabled, this.info());
     if (res) this.shareState.set(res);
     this.busy = false;
   }
 
   transfer(): Promise<void> {
-    return this.shareSvc.transfer(this.round().id);
+    return this.shareSvc.transfer(this.round().id, this.info());
+  }
+
+  readonly canNativeShare = this.shareSvc.canNativeShare;
+  private info() {
+    return this.shareSvc.infoOf(this.round(), this.stats());
+  }
+
+  send(url: string): Promise<void> {
+    return this.shareSvc.sendLink(url, this.info());
   }
 
   copyLink(url: string): Promise<void> {
