@@ -64,6 +64,7 @@ export class App {
   readonly links = computed<NavItem[]>(() => [
     { path: '/round', label: 'Partida', d: 'M8 21h8M12 21V3M12 3l7 3.5L12 10' },
     { path: '/history', label: 'Histórico', d: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' },
+    { path: '/evolution', label: 'Evolución', d: 'M3 20h18M6 16l4-5 4 3 5-8' },
     { path: '/courses', label: 'Campos', d: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14' },
     { path: '/profile', label: 'Perfil', d: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6' },
     ...(this.auth.isAdmin()

@@ -1,0 +1,96 @@
+<header class="page-head">
+  <div>
+    <h1>Evolución</h1>
+    <p class="page-sub">
+      @if (busy()) { Cargando partidas… } @else { Resumen de {{ completedCount() }} {{ completedCount() === 1 ? 'partida terminada' : 'partidas terminadas' }} }
+    </p>
+  </div>
+</header>
+
+@if (error(); as e) {
+  <p class="err" role="alert">{{ e }} <button type="button" class="link" (click)="load()">Reintentar</button></p>
+} @else if (busy()) {
+  <div aria-busy="true" aria-label="Cargando evolución">
+    <div class="kpis">
+      @for (i of [1, 2, 3, 4]; track i) { <div class="kpi"><span class="skel" style="height: 0.7rem; width: 60%"></span><span class="skel" style="height: 1.6rem; width: 45%; margin-top: 0.5rem"></span></div> }
+    </div>
+    <div class="card sk-chart"><span class="skel" style="height: 100%"></span></div>
+    @for (i of skeletonRows; track i) { <div class="skel-card sk-rank"><span class="skel" style="height: 1.1rem; width: 55%"></span></div> }
+  </div>
+} @else if (completedCount() === 0 || all().length === 0) {
+  <section class="card empty">
+    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-8" /></svg>
+    <strong>Aún no hay partidas terminadas</strong>
+    <p>Termina tu primera partida y aquí verás cómo evolucionan tus puntos.</p>
+    <a routerLink="/round" class="btn small">Ir a Mis partidas</a>
+  </section>
+} @else {
+  <!-- KPIs -->
+  <div class="kpis">
+    <div class="kpi">
+      <span class="k">Hándicap de ref.</span>
+      @if (auth.handicapIndex(); as h) { <strong>{{ h }}</strong> } @else { <strong class="na">—</strong><a routerLink="/profile" class="mini">Definir</a> }
+    </div>
+    <div class="kpi">
+      <span class="k">Partidas</span>
+      <strong>{{ all().length }}</strong>
+      <span class="mini">{{ n18 }} de 18 h · {{ n9 }} de 9 h</span>
+    </div>
+    <div class="kpi">
+      <span class="k">Mejor Stableford</span>
+      @for (b of best(); track b.label) { <strong>{{ b.value }} <small>pts</small>@if (b.label) { <em>{{ b.label }}</em> }</strong> } @empty { <strong class="na">—</strong> }
+    </div>
+    <div class="kpi">
+      <span class="k">Media Stableford</span>
+      @for (b of avg(); track b.label) { <strong>{{ b.value }} <small>pts</small>@if (b.label) { <em>{{ b.label }}</em> }</strong> } @empty { <strong class="na">—</strong> }
+    </div>
+  </div>
+
+  <!-- Filtro + gráfica -->
+  <section class="card">
+    <div class="seg" role="group" aria-label="Filtrar por hoyos">
+      @for (k of kinds; track k.v) {
+        <button type="button" [class.on]="kind() === k.v" [attr.aria-pressed]="kind() === k.v" (click)="setKind(k.v)">{{ k.label }}</button>
+      }
+    </div>
+
+    @if (points().length >= 2) {
+      <svg class="chart" viewBox="0 0 320 180" role="img" aria-label="Evolución de puntos Stableford">
+        @for (t of ticks(); track t.y) {
+          <line [attr.x1]="30" [attr.x2]="306" [attr.y1]="t.y" [attr.y2]="t.y" class="grid" />
+          <text x="24" [attr.y]="t.y + 3.5" class="tick" text-anchor="end">{{ t.v }}</text>
+        }
+        <path [attr.d]="path()" class="line" />
+        @for (p of points(); track p.id) {
+          <circle [attr.cx]="p.x" [attr.cy]="p.y" r="14" class="hit" tabindex="0" role="button" [attr.aria-label]="p.date + ', ' + p.course + ': ' + p.pts + ' puntos'" (click)="selectedId.set(p.id)" (keydown.enter)="selectedId.set(p.id)" (keydown.space)="selectedId.set(p.id); $event.preventDefault()" />
+          <circle [attr.cx]="p.x" [attr.cy]="p.y" [attr.r]="selected()?.id === p.id ? 5.5 : 3.5" class="dot" [class.sel]="selected()?.id === p.id" />
+        }
+        <text x="30" y="172" class="tick">{{ points()[0].date }}</text>
+        <text x="306" y="172" class="tick" text-anchor="end">{{ points()[points().length - 1].date }}</text>
+      </svg>
+      @if (selected(); as s) {
+        <div class="detail" aria-live="polite">
+          <strong>{{ s.pts }} pts</strong>
+          <span>{{ s.date }} · {{ s.title }}</span>
+          <span class="muted">{{ s.holes }} h · {{ s.gross }} golpes</span>
+        </div>
+      }
+    } @else {
+      <p class="soft">
+        @if (kind() === 'all') { Con al menos 2 partidas terminadas verás aquí tu evolución. } @else { Necesitas al menos 2 partidas de {{ kind() }} hoyos para dibujar la gráfica. }
+      </p>
+    }
+  </section>
+
+  <!-- Ranking de campos -->
+  <h2 class="sec">Campos jugados</h2>
+  <ul class="rank">
+    @for (c of ranking(); track c.id) {
+      <li>
+        <app-marquee class="nm" [text]="c.name" />
+        <span class="badge">{{ c.n }} {{ c.n === 1 ? 'partida' : 'partidas' }}</span>
+        <span class="badge best" [attr.title]="'Mejor resultado'">★ {{ c.pts }} pts{{ c.holes === 9 ? ' · 9 h' : '' }}</span>
+      </li>
+    }
+  </ul>
+}
