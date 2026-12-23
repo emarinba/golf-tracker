@@ -4,6 +4,8 @@ import { TEES, TeeColor } from '../models/course';
 export interface ImportScore {
   hole: number;
   strokes: number;
+  /** Par del hoyo (opcional): permite calcular el par del campo ficticio. */
+  par?: number;
 }
 
 export interface ImportRound {
@@ -38,8 +40,8 @@ export const JSON_EXAMPLE = `{
       "playing_handicap": 20,
       "exact_handicap": 18.4,
       "scores": [
-        { "hole": 1, "strokes": 5 },
-        { "hole": 2, "strokes": 4 }
+        { "hole": 1, "strokes": 5, "par": 4 },
+        { "hole": 2, "strokes": 4, "par": 3 }
       ]
     }
   ]
@@ -55,7 +57,7 @@ Reglas:
 - "rounds" es una lista con una o varias partidas TERMINADAS.
 - "date": formato AAAA-MM-DD. "holes_played": 9 o 18.
 - "gross_total": Resultado Bruto (golpes totales). "stableford_points" y "differential": solo si aparecen; si no, null.
-- "scores": opcional. Un elemento por hoyo realmente jugado ({ "hole": nº de hoyo 1-18, "strokes": golpes }). No incluyas hoyos vacíos, a 0 ni la fila "VUELTA"/totales. Si no tienes el detalle por hoyo, usa [] u omite "scores".
+- "scores": opcional. Un elemento por hoyo realmente jugado ({ "hole": nº de hoyo 1-18, "strokes": golpes, "par": par del hoyo si consta }). No incluyas hoyos vacíos, a 0 ni la fila "VUELTA"/totales. Si no tienes el detalle por hoyo, usa [] u omite "scores".
 - "tee": white, yellow, blue o red (o null). "playing_handicap", "exact_handicap" y "name": null si no constan.
 - Si no estás seguro del campo, pon el nombre tal cual aparece y "pending_course": true.
 - No inventes datos: usa null cuando falte algo.`;
@@ -100,7 +102,8 @@ function readScores(v: unknown, at: string, errors: string[]): ImportScore[] {
     if (!Number.isInteger(strokes) || strokes < 1 || strokes > 30) return void errors.push(`${at}: hoyo ${hole} con «strokes» no válido (1-30).`);
     if (seen.has(hole)) return void errors.push(`${at}: el hoyo ${hole} está repetido.`);
     seen.add(hole);
-    out.push({ hole, strokes });
+    const par = numOf(it['par']);
+    out.push(par !== null && Number.isInteger(par) && par >= 3 && par <= 6 ? { hole, strokes, par } : { hole, strokes });
   });
   return out.sort((a, b) => a.hole - b.hole);
 }

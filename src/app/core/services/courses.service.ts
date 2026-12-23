@@ -18,9 +18,11 @@ export class CoursesService {
   }
 
   /** «Campo rápido»: solo nombre y 9/18 hoyos, sin publicar. Puede fallar si el usuario no tiene permiso de INSERT. */
-  async createQuick(name: string, holes: 9 | 18): Promise<Course> {
+  async createQuick(name: string, holes: 9 | 18, parTotal?: number | null): Promise<Course> {
+    // `par_total` es NOT NULL en BD: nunca se envía vacío (suma de pares conocida o 72/36 por defecto).
+    const par = parTotal && Number.isFinite(parTotal) && parTotal > 0 ? Math.round(parTotal) : holes === 18 ? 72 : 36;
     const input = {
-      name, city: null, province: null, country: null, holes_count: holes, par_total: null, is_published: false,
+      name, city: null, province: null, country: null, holes_count: holes, par_total: par, is_published: false,
       cr_white: null, cr_yellow: null, cr_blue: null, cr_red: null, slope_white: null, slope_yellow: null, slope_blue: null, slope_red: null,
     } as CourseInput;
     const { data, error } = await this.db.from('courses').insert(input).select().single();

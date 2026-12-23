@@ -183,7 +183,10 @@ export class ImportPage implements OnInit {
         let c = this.match(r) ?? created.get(fold(r.course_name)) ?? null;
         if (!c) {
           // Campo ficticio no publicado: la partida nunca queda huérfana ni falla por falta de campo.
-          c = await this.coursesSvc.createQuick(r.course_name, r.holes_played);
+          // Par del campo ficticio: suma de pares si TODOS los hoyos jugados traen `par`; si no, 72/36 por defecto.
+          const pars = r.scores.map((s) => s.par);
+          const allPar = pars.length === r.holes_played && pars.every((p): p is number => typeof p === 'number');
+          c = await this.coursesSvc.createQuick(r.course_name, r.holes_played, allPar ? (pars as number[]).reduce((a, p) => a + p, 0) : null);
           created.set(fold(r.course_name), c);
           this.courses.update((l) => [...l, c as Course]);
         }
