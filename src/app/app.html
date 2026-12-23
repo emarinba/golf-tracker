@@ -8,7 +8,7 @@
 @if (auth.user() && !ui.focus()) {
   <header class="topbar">
     <a class="brand" routerLink="/round" [attr.aria-label]="appName">
-      <img class="logo" src="brand/logoweb.jpg?v=2" [alt]="appName" width="800" height="379" />
+      <img class="logo" src="brand/logoweb.jpg?v=3" [alt]="appName" width="800" height="379" />
     </a>
     <span class="session">
       <button type="button" class="me" [class.open]="menuOpen()" (click)="toggleMenu($event)" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" [attr.aria-label]="'Menú de ' + auth.displayName()">

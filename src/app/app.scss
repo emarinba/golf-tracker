@@ -10,9 +10,13 @@
   border-bottom: 1px solid rgba(15, 31, 23, 0.08);
   box-shadow: 0 6px 18px -12px rgba(15, 31, 23, 0.25);
 }
-.brand { display: inline-flex; align-items: center; min-width: 0; }
-/* El logo trae su propio fondo verde: se muestra como una pastilla redondeada */
-.logo { display: block; height: 2.25rem; width: auto; max-width: 45vw; object-fit: contain; border-radius: 0.625rem; }
+/* Marca: el JPG es un rectángulo verde con el dibujo casi al borde. Se reduce dentro de una pastilla del mismo verde
+   y se difumina el borde de la imagen, así tiene aire interior y se funde sin recuadro duro. */
+.brand { display: inline-flex; align-items: center; min-width: 0; max-width: 55vw; padding: 0.3rem 0.625rem; border-radius: 0.875rem;
+  background: radial-gradient(ellipse at 40% 45%, #1d5a31 0%, #14472a 55%, #0d3620 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 3px 10px -4px rgba(15, 31, 23, 0.45); }
+.logo { display: block; height: 1.75rem; width: auto; max-width: 100%; object-fit: contain;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%); }
 .session { position: relative; display: flex; align-items: center; min-width: 0; }
 
 /* Pastilla de perfil: nickname + avatar */
