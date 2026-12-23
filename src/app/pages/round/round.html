@@ -30,8 +30,28 @@
         <button type="button" class="btn small" (click)="openSetup()">+ Nueva</button>
       </div>
 
-      @if (loading()) {
-        <p>Cargando partidas…</p>
+      @if (resuming()) {
+        <!-- Esqueleto con la forma de la pantalla de partida / resumen final -->
+        <div class="sk-play" aria-busy="true" aria-label="Abriendo partida">
+          <span class="skel" style="height: 2.5rem; width: 70%"></span>
+          <div class="sk-strip">@for (i of [1,2,3,4,5,6,7,8]; track i) { <span class="skel"></span> }</div>
+          <div class="skel-card sk-hole">
+            <span class="skel" style="height: 3rem; width: 40%"></span>
+            <span class="skel" style="height: 5.5rem; margin-top: 1rem"></span>
+            <span class="skel" style="height: 3.5rem; margin-top: 1rem"></span>
+            <span class="skel" style="height: 2.5rem; width: 60%; margin: 1rem auto 0"></span>
+          </div>
+        </div>
+      } @else if (loading()) {
+        <ul class="list" aria-busy="true" aria-label="Cargando partidas">
+          @for (i of [1,2,3,4]; track i) {
+            <li class="skel-card sk-round">
+              <span class="skel" style="height: 1.1rem; width: 55%"></span>
+              <span class="skel" style="height: 0.8rem; width: 38%; margin-top: 0.3rem"></span>
+              <span class="skel" style="height: 1.35rem; width: 62%; margin-top: 0.3rem"></span>
+            </li>
+          }
+        </ul>
       } @else {
         @if (inProgress().length) {
           <h2 class="sec">En curso <span class="count">{{ inProgress().length }}</span></h2>

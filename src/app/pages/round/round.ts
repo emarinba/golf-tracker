@@ -7,6 +7,7 @@ import { Round as RoundModel, RoundPlayer, Score } from '../../core/models/round
 import { Sex, hasSexIndexes, holeIndexFor, playingHandicap, stablefordPoints, strokeAllocation, totalsOf } from '../../core/utils/golf';
 import { AuthService } from '../../core/services/auth.service';
 import { UiService } from '../../core/services/ui.service';
+import { ToastService } from '../../core/services/toast.service';
 import { RoundStatsService } from '../../core/services/round-stats.service';
 import { CardTable } from '../../shared/card-table';
 import { MarqueeText } from '../../shared/marquee-text';
@@ -46,6 +47,9 @@ export class Round implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly ui = inject(UiService);
   private readonly statsSvc = inject(RoundStatsService);
+  private readonly toast = inject(ToastService);
+  /** true mientras se abre una partida (muestra un esqueleto con la forma de la pantalla de partida). */
+  readonly resuming = signal(false);
   private readonly route = inject(ActivatedRoute);
   /** Partida y hoyo de la URL (?r=<id>&h=<n>) leídos al entrar, para reabrirla tras recargar. */
   private readonly urlRound = this.route.snapshot.queryParamMap.get('r');
@@ -473,6 +477,7 @@ export class Round implements OnInit, OnDestroy {
       this.storeSex(detail.round.id, sex);
       this.playSex.set(sex);
       this.enterPlay({ ...detail.round, courses: c }, detail.player, played, detail.scores);
+      this.toast.show('Partida iniciada');
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {
@@ -483,6 +488,7 @@ export class Round implements OnInit, OnDestroy {
   async resume(r: RoundModel, hole?: number): Promise<void> {
     this.error.set(null);
     this.loading.set(true);
+    this.resuming.set(true);
     try {
       const detail = await this.roundsSvc.getRound(r.id);
       const all = await this.coursesSvc.getHoles(detail.round.course_id);
@@ -499,6 +505,7 @@ export class Round implements OnInit, OnDestroy {
     } catch (e) {
       this.error.set(this.msg(e));
     } finally {
+      this.resuming.set(false);
       this.loading.set(false);
     }
   }
@@ -507,6 +514,7 @@ export class Round implements OnInit, OnDestroy {
     if (!confirm('¿Borrar esta partida y todos sus golpes?')) return;
     try {
       await this.roundsSvc.deleteRound(r.id);
+      this.toast.show('Partida eliminada');
       await this.refreshList();
     } catch (e) {
       this.error.set(this.msg(e));
@@ -920,6 +928,7 @@ export class Round implements OnInit, OnDestroy {
     try {
       if (!(await this.flush())) throw new Error(this.error() ?? 'No se pudieron guardar todos los golpes; la partida sigue abierta.');
       await this.roundsSvc.setStatus(r.id, 'completed');
+      this.toast.show('Partida terminada');
       await this.backToList();
     } catch (e) {
       console.error('[Golfty] finish', e);

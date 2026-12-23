@@ -4,6 +4,7 @@ import { APP_NAME } from './app.config';
 import { AuthService } from './core/services/auth.service';
 import { UiService } from './core/services/ui.service';
 import { Avatar } from './shared/avatar';
+import { Toasts } from './shared/toasts';
 
 interface NavItem {
   path: string;
@@ -14,7 +15,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Avatar],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Avatar, Toasts],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

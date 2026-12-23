@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Round } from '../../core/models/round';
 import { AuthService } from '../../core/services/auth.service';
 import { RoundStatsService } from '../../core/services/round-stats.service';
+import { ToastService } from '../../core/services/toast.service';
 import { RoundsService } from '../../core/services/rounds.service';
 import { RoundStats } from '../../core/utils/round-stats';
 import { RoundCard } from '../../shared/round-card';
@@ -59,6 +60,7 @@ export class History implements OnInit {
   private readonly roundsSvc = inject(RoundsService);
   private readonly statsSvc = inject(RoundStatsService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -313,6 +315,7 @@ export class History implements OnInit {
     try {
       await this.roundsSvc.deleteRound(r.id);
       this.rounds.update((l) => l.filter((x) => x.id !== r.id));
+      this.toast.show('Partida eliminada');
     } catch (e) {
       console.error('[Golfty] remove', e);
       this.error.set(e instanceof Error ? e.message : 'Error inesperado');

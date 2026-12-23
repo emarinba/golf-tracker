@@ -90,7 +90,15 @@
   }
 
   @if (loading()) {
-    <p>Cargando partidas…</p>
+    <ul class="list" aria-busy="true" aria-label="Cargando partidas">
+      @for (i of [1,2,3,4,5]; track i) {
+        <li class="skel-card sk-round">
+          <span class="skel" style="height: 1.1rem; width: 55%"></span>
+          <span class="skel" style="height: 0.8rem; width: 38%; margin-top: 0.3rem"></span>
+          <span class="skel" style="height: 1.35rem; width: 62%; margin-top: 0.3rem"></span>
+        </li>
+      }
+    </ul>
   } @else if (filtered().length === 0) {
     <div class="empty">
       <p>{{ rounds().length === 0 ? 'Aún no has terminado ninguna partida.' : 'Ninguna partida coincide con los filtros.' }}</p>

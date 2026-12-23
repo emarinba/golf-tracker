@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
 import { Avatar, GOLF_ICONS } from '../../shared/avatar';
 
 const NICK_MAX = 30;
@@ -15,6 +16,7 @@ const NICK_MAX = 30;
 export class Profile {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly icons = GOLF_ICONS;
   readonly nickMax = NICK_MAX;
@@ -65,7 +67,7 @@ export class Profile {
   private report(res: { error: string | null; local: boolean }, okText: string): void {
     if (res.error) this.status.set({ kind: 'err', text: `No se pudo guardar: ${res.error}` });
     else if (res.local) this.status.set({ kind: 'local', text: `${okText} (guardado solo en este dispositivo).` });
-    else this.status.set({ kind: 'ok', text: okText });
+    else this.toast.show(okText);
   }
 
   async signOut(): Promise<void> {

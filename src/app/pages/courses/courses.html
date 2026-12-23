@@ -117,7 +117,14 @@
   </div>
 
   @if (loading()) {
-    <p>Cargando campos…</p>
+    <ul class="list" aria-busy="true" aria-label="Cargando campos">
+      @for (i of [1,2,3,4,5,6]; track i) {
+        <li class="skel-card sk-course">
+          <span class="skel" style="height: 1.1rem; width: 60%"></span>
+          <span class="skel" style="height: 0.8rem; width: 40%; margin-top: 0.3rem"></span>
+        </li>
+      }
+    </ul>
   } @else if (error()) {
     <p class="msg error" role="alert">{{ error() }}</p>
   } @else if (courses().length === 0) {

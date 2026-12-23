@@ -36,6 +36,8 @@
   </header>
 }
 
+<app-toasts />
+
 <main class="content" [class.has-nav]="auth.user()" [class.focus]="ui.focus()"><router-outlet /></main>
 
 @if (auth.user()) {

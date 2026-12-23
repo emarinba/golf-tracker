@@ -127,3 +127,9 @@ input[type='checkbox'] { width: auto; accent-color: var(--green-700); }
 .dot.yellow { background: #facc15; }
 .dot.blue { background: #2563eb; }
 .dot.red { background: #dc2626; }
+
+/* ---------- Skeletons de carga ---------- */
+.skel { display: block; border-radius: 0.5rem; background: linear-gradient(90deg, #e9eeeb 25%, #f4f7f5 37%, #e9eeeb 63%); background-size: 400% 100%; animation: skel-shimmer 1.4s ease-in-out infinite; }
+.skel-card { display: flex; flex-direction: column; gap: 0.125rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; box-shadow: var(--shadow); padding: 0.5rem 0.875rem; min-width: 0; }
+@keyframes skel-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
